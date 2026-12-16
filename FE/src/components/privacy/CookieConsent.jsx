@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { Cookie, X } from "lucide-react";
 import { Button } from "../ui/button";
-import { Toggle } from "../admin/controls";
+import { Toggle } from "../ui/Toggle";
 import { getConsent, onOpenCookieSettings, saveConsent, useConsent } from "../../lib/consent";
 import { initAnalytics, setAnalyticsUser, trackPageview } from "../../lib/analytics";
 import { useAuth } from "../../auth/context";

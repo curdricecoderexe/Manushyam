@@ -27,9 +27,10 @@ const WA_PATH = "M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3zm4.4 12.4c
 
 const CARDS = [
   { title: "WhatsApp Support", sub: "Quickest way to get help", value: CONTACT.whatsappDisplay, href: `https://wa.me/${CONTACT.whatsapp}`, icon: WA_PATH, whatsapp: true },
+  { title: "Support Line", sub: "Call us, 9 am – 7 pm", value: CONTACT.phoneDisplay, href: `tel:${CONTACT.phone}`, icon: "M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z" },
   { title: "Email Support", sub: "Drop us an email", value: CONTACT.careEmail, href: `mailto:${CONTACT.careEmail}`, icon: "M3 6h18v12H3zM3 6l9 7 9-7" },
   { title: "Business Address", sub: "Bengaluru, Karnataka, India", value: "ManushyaM Wellness Pvt. Ltd.\n4th Floor, 12th Main, Indiranagar, Bengaluru, Karnataka – 560038", href: "https://maps.google.com/?q=Indiranagar+Bengaluru+560038", icon: "M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12zM12 6.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" },
-  { title: "Order Support", sub: "Help with orders & tracking", value: CONTACT.whatsappDisplay, href: "/track-order", icon: "M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10" },
+  { title: "Order Support", sub: "Help with orders & tracking", value: "Track your order", href: "/track-order", icon: "M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10" },
   { title: "Collaboration Queries", sub: "Partnerships & collaborations", value: CONTACT.helloEmail, href: `mailto:${CONTACT.helloEmail}`, icon: "M2 12l4-4 4 2 4-4 4 4 4-2M6 8l6 8 6-8" },
 ];
 
@@ -100,7 +101,7 @@ function ContactForm() {
   }
 
   return (
-    <form onSubmit={submit} noValidate aria-label="Send us a message" className="grid gap-4 sm:grid-cols-2">
+    <form onSubmit={submit} noValidate aria-label="Send us a message" className="grid flex-1 gap-4 sm:grid-cols-2 lg:grid-rows-[auto_auto_1fr]">
       <Field label="Full Name" required autoComplete="name" {...bind("fullName")} />
       <Field label="Email Address" required type="email" autoComplete="email" {...bind("email")} />
       <div className="flex flex-col gap-2">
@@ -136,7 +137,7 @@ function ContactForm() {
           </option>
         ))}
       </Field>
-      <Field as="textarea" label="Message" required maxLength={2000} placeholder="Type your message here…" className="sm:col-span-2" {...bind("message")} />
+      <Field as="textarea" label="Message" required maxLength={2000} placeholder="Type your message here…" className="sm:col-span-2" inputClassName="lg:flex-1" {...bind("message")} />
       {/* Honeypot — hidden from people, filled by bots. */}
       <input type="text" name="website" tabIndex={-1} autoComplete="off" value={values.website} onChange={(e) => setValues((v) => ({ ...v, website: e.target.value }))} className="hidden" aria-hidden="true" />
       <div className="sm:col-span-2">
@@ -177,16 +178,21 @@ function ContactCard({ card }) {
   const external = !card.href.startsWith("/");
   const content = (
     <>
-      <PathIcon d={card.icon} size={28} strokeWidth={card.whatsapp ? 0 : 1.4} fill={card.whatsapp ? "#25D366" : "none"} className={card.whatsapp ? "" : "text-gold-600"} />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="font-serif text-[17px] text-cocoa-900">{card.title}</span>
-        <span className="text-xs text-ink-500">{card.sub}</span>
-        <span className="mt-1 whitespace-pre-line break-words text-[15px] text-cocoa-900">{card.value}</span>
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-sand-400 bg-cream-50">
+        <PathIcon d={card.icon} size={22} strokeWidth={card.whatsapp ? 0 : 1.5} fill={card.whatsapp ? "#25D366" : "none"} className={card.whatsapp ? "" : "text-gold-600"} />
       </span>
-      <ChevronRight className="h-4 w-4 shrink-0 self-end text-gold-600" aria-hidden="true" />
+      {/* Title and detail side by side where there's room, stacked where there isn't. */}
+      <span className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4 lg:flex-col lg:items-start lg:gap-1 xl:flex-row xl:items-center xl:gap-4">
+        <span className="flex shrink-0 flex-col">
+          <span className="font-serif text-[17px] leading-snug text-cocoa-900">{card.title}</span>
+          <span className="text-xs text-ink-500">{card.sub}</span>
+        </span>
+        <span className="min-w-0 whitespace-pre-line text-[15px] leading-snug text-cocoa-900 [overflow-wrap:anywhere] sm:text-right lg:text-left xl:text-right">{card.value}</span>
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-gold-600" aria-hidden="true" />
     </>
   );
-  const cls = "flex h-full gap-3 rounded-lg border border-sand-400 bg-white/70 p-4 transition hover:border-gold-600 hover:shadow-md";
+  const cls = "flex min-h-[76px] items-center gap-3.5 rounded-lg border border-sand-400 bg-white/70 px-4 py-3 transition hover:border-gold-600 hover:shadow-md";
   return external ? (
     <a href={card.href} target={card.href.startsWith("http") ? "_blank" : undefined} rel="noopener noreferrer" className={cls}>
       {content}
@@ -216,15 +222,15 @@ export default function Contact() {
       </section>
 
       <div className="container-page flex flex-col gap-10 pb-24 pt-10">
-        <div className="grid items-start gap-6 lg:grid-cols-2">
-          <Card as="section" aria-labelledby="msg-title" className="p-6">
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card as="section" aria-labelledby="msg-title" className="flex flex-col p-6">
             <CardTitle id="msg-title">Send Us a Message</CardTitle>
             <ContactForm />
           </Card>
           <Card as="section" aria-labelledby="help-title" className="p-6">
             <CardTitle id="help-title">We’re Here to Help</CardTitle>
             <p className="mb-5 text-center text-sm">Reach out to us anytime through your preferred channel. Our team will get back to you as soon as possible.</p>
-            <ul className="grid gap-3 sm:grid-cols-2">
+            <ul className="flex flex-col gap-3">
               {CARDS.map((c) => (
                 <li key={c.title}>
                   <ContactCard card={c} />

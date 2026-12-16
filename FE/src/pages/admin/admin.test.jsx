@@ -46,16 +46,45 @@ describe("admin-only screens", () => {
 
 describe("users", () => {
   const user = (o = {}) => ({ id: "u2", name: "Kavya Iyer", email: "kavya@example.com", phone: null, role: "customer", isActive: true, deletedAt: null, createdAt: "2026-10-01T10:00:00Z", lastLoginAt: null, orders: 2, spent: 49900, ...o });
+  const detail = (u) => ({
+    user: u,
+    stats: { orders: 2, spent: 49900, avgOrder: 24950, cancelled: 0, lastOrderAt: "2026-10-04T10:00:00Z" },
+    cart: {
+      lines: [{ sku: "MM-MEN-THERAPY", slug: "men-anti-hairfall-therapy", name: "Men Anti-Hairfall Therapy", variantLabel: "Kit", image: { url: "/images/products/men.jpg", alt: "" }, price: 49900, mrp: 59900, qty: 2, availableQty: 2, inStock: true, lowStock: null, lineTotal: 99800 }],
+      unavailable: [{ sku: "MM-OLD-1", qty: 1 }],
+      count: 2,
+      subtotal: 99800,
+      discount: 0,
+      total: 99800,
+      coupon: null,
+      issues: [],
+      updatedAt: "2026-10-05T10:00:00Z",
+    },
+    wishlist: [{ id: "p2", slug: "women-oil", name: "Women Hair Oil", image: null, price: 34900, inStock: true, status: "published" }],
+    addresses: [{ id: "a1", fullName: "Kavya Iyer", phone: "9876543210", line1: "4 MG Road", city: "Bengaluru", state: "Karnataka", pincode: "560001", isDefault: true }],
+    recentOrders: [{ id: "o1", orderNumber: "MM261004-7KQ2X", status: "delivered", paymentMethod: "cod", total: 49900, items: 1, createdAt: "2026-10-04T10:00:00Z" }],
+    reviews: [],
+    support: { chats: 0, recentChats: [], contactMessages: 0, newsletter: null },
+    security: { failedLogins30d: 0, sessions: [{ id: "t1", startedAt: "2026-10-05T10:00:00Z", expiresAt: "2026-11-05T10:00:00Z", ip: "203.0.113.4", userAgent: "Mozilla/5.0 (Windows NT 10.0) Chrome/120" }], ips: [], link: "/admin/security?tab=users&user=u2" },
+  });
   function usersApi() {
     let current = user();
     return base(admin, {
       "GET /api/admin/users": () => [200, { users: [current], total: 1, page: 1, pages: 1, counts: { customer: 1, admin: 1 } }],
-      "GET /api/admin/users/u2": () => [200, { user: current, recentOrders: [{ id: "o1", orderNumber: "MM261004-7KQ2X", status: "delivered", total: 49900, createdAt: "2026-10-04T10:00:00Z" }], addresses: 1 }],
+      "GET /api/admin/users/u2": () => [200, detail(current)],
       "PATCH /api/admin/users/u2": (body) => {
         current = { ...current, ...body };
         return [200, { user: current }];
       },
       "POST /api/admin/users": (body) => [201, { user: user({ id: "u3", ...body, orders: 0, spent: 0 }) }],
+      "POST /api/admin/users/u2/block": (body) => {
+        current = { ...current, isActive: false, blockedAt: "2026-10-06T10:00:00Z", blockedReason: body.reason };
+        return [200, { user: current, blockedIps: body.blockIps ? [{ id: "r1", target: "203.0.113.4" }] : [] }];
+      },
+      "POST /api/admin/users/u2/unblock": () => {
+        current = { ...current, isActive: true, blockedAt: null, blockedReason: null };
+        return [200, { user: current, ipRules: [{ id: "r1", target: "203.0.113.4" }] }];
+      },
     });
   }
 
@@ -67,12 +96,57 @@ describe("users", () => {
     await waitFor(() => expect(router.state.location.search).toBe("?role=customer"));
     await u.click(await screen.findByRole("button", { name: "Kavya Iyer" }));
     const panel = await screen.findByRole("dialog", { name: "Kavya Iyer" });
-    expect(await within(panel).findByRole("link", { name: "MM261004-7KQ2X" })).toHaveAttribute("href", "/admin/orders?q=MM261004-7KQ2X");
-    await u.selectOptions(within(panel).getByLabelText("Role"), "staff");
+    // Promoting asks for confirmation first.
+    await u.selectOptions(await within(panel).findByLabelText("Role"), "staff");
+    expect(lastCall(fake, "PATCH", "/api/admin/users/u2")).toBeUndefined();
+    await u.click(within(panel).getByRole("button", { name: "Make staff" }));
     await waitFor(() => expect(lastCall(fake, "PATCH", "/api/admin/users/u2")?.body).toEqual({ role: "staff" }));
     await u.click(within(panel).getByRole("button", { name: "Deactivate" }));
     await waitFor(() => expect(lastCall(fake, "PATCH", "/api/admin/users/u2").body).toEqual({ isActive: false }));
     expect(await within(panel).findByRole("button", { name: "Activate" })).toBeInTheDocument();
+
+    await u.click(within(panel).getByRole("tab", { name: "Orders (2)" }));
+    expect(await within(panel).findByRole("link", { name: "MM261004-7KQ2X" })).toHaveAttribute("href", "/admin/orders?q=MM261004-7KQ2X");
+  });
+
+  it("shows the customer's cart, wishlist, addresses and sessions", async () => {
+    installFakeApi(usersApi());
+    const u = userEvent.setup();
+    renderRoute("/admin/users");
+    await u.click(await screen.findByRole("button", { name: "Kavya Iyer" }));
+    const panel = await screen.findByRole("dialog", { name: "Kavya Iyer" });
+    await u.click(await within(panel).findByRole("tab", { name: "Cart (2)" }));
+    const cart = within(panel).getByRole("list", { name: "Cart items" });
+    expect(within(cart).getByRole("link", { name: "Men Anti-Hairfall Therapy" })).toHaveAttribute("href", "/solutions/men-anti-hairfall-therapy");
+    expect(within(cart).getByText("MM-OLD-1")).toBeInTheDocument();
+    expect(within(cart).getByText(/No longer sold/)).toBeInTheDocument();
+    await u.click(within(panel).getByRole("tab", { name: "Wishlist (1)" }));
+    expect(within(panel).getByText("Women Hair Oil")).toBeInTheDocument();
+    await u.click(within(panel).getByRole("tab", { name: "Addresses (1)" }));
+    expect(within(panel).getByText(/4 MG Road/)).toBeInTheDocument();
+    await u.click(within(panel).getByRole("tab", { name: "Security" }));
+    expect(within(panel).getByText("Chrome on Windows")).toBeInTheDocument();
+  });
+
+  it("blocks an account with a reason (and its IPs), then unblocks it", async () => {
+    const fake = installFakeApi(usersApi());
+    const u = userEvent.setup();
+    renderRoute("/admin/users");
+    await u.click(await screen.findByRole("button", { name: "Kavya Iyer" }));
+    const panel = await screen.findByRole("dialog", { name: "Kavya Iyer" });
+    await u.click(await within(panel).findByRole("button", { name: /Block…/ }));
+    const form = within(panel).getByRole("form", { name: "Block account" });
+    expect(within(form).getByRole("button", { name: "Block account" })).toBeDisabled();
+    await u.type(within(form).getByLabelText(/Reason/), "Chargeback fraud");
+    await u.click(within(form).getByLabelText(/Also block the IP addresses/));
+    await u.click(within(form).getByRole("button", { name: "Block account" }));
+    await waitFor(() => expect(lastCall(fake, "POST", "/api/admin/users/u2/block")?.body).toEqual({ reason: "Chargeback fraud", blockIps: true }));
+    expect(await within(panel).findByText(/Reason: Chargeback fraud/)).toBeInTheDocument();
+    expect(within(panel).getAllByText("Blocked").length).toBeGreaterThan(0);
+
+    await u.click(within(panel).getByRole("button", { name: "Unblock" }));
+    await waitFor(() => expect(lastCall(fake, "POST", "/api/admin/users/u2/unblock")).toBeTruthy());
+    expect(await within(panel).findByText(/still blocked from when this account was blocked/)).toBeInTheDocument();
   });
 
   it("creates an account and exports the list to Excel", async () => {

@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { Leaf, BadgeCheck, Heart } from "lucide-react";
-import logo from "../../assets/brand/logo.png";
+import logo from "../../assets/brand/logo.webp";
 import { FOOTER_LINKS } from "../../data/site";
 import { NewsletterForm } from "../engagement/NewsletterForm";
 import { openCookieSettings } from "../../lib/consent";
@@ -44,7 +44,7 @@ export function Footer() {
         <div className="flex flex-col gap-3">
           <h2 className="text-[17px]">Stay Connected</h2>
           <p className="-mt-1 text-[13px] text-ink-500">Subscribe for offers, tips &amp; updates.</p>
-          <NewsletterForm source="footer" />
+          <NewsletterForm source="footer" stacked />
           <ul className="flex justify-between gap-2 rounded-lg border border-sand-400 bg-cream-100 px-3.5 py-3 text-xs">
             <li className="flex items-center gap-1.5"><Leaf className="h-5 w-5 text-gold-600" strokeWidth={1.5} aria-hidden="true" />100% Ayurvedic</li>
             <li className="flex items-center gap-1.5"><BadgeCheck className="h-5 w-5 text-gold-600" strokeWidth={1.5} aria-hidden="true" />Made in India</li>

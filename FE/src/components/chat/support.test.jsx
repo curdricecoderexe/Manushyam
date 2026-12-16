@@ -59,12 +59,49 @@ describe("notification bell", () => {
 });
 
 describe("customer chat widget", () => {
+  it("answers from the published FAQs, and offers the support line when it can’t", async () => {
+    installFakeApi(catalogApi({ "GET /api/faqs": () => [200, { faqs: [{ id: "f1", topic: "payments", question: "Is Cash on Delivery available?", answer: "Yes, on serviceable PIN codes." }, { id: "f2", topic: "orders", question: "Is shipping free?", answer: "Yes, on all orders." }] }] }));
+    const user = userEvent.setup();
+    renderRoute("/about");
+    await user.click(await screen.findByRole("button", { name: "Chat with ManushyaM support" }));
+    const panel = screen.getByRole("dialog", { name: "ManushyaM support chat" });
+    await user.click(await within(panel).findByRole("button", { name: "Is shipping free?" }));
+    expect(within(panel).getByText("Yes, on all orders.")).toBeInTheDocument();
+
+    const input = within(panel).getByLabelText("Ask a question");
+    await user.type(input, "do you have COD?{Enter}");
+    expect(within(panel).getByText("Yes, on serviceable PIN codes.")).toBeInTheDocument();
+    await user.type(input, "where is my order{Enter}");
+    expect(within(panel).getByRole("link", { name: "Track my order" })).toHaveAttribute("href", "/track-order");
+
+    await user.type(input, "can I use it while pregnant?{Enter}");
+    expect(within(panel).getByText(/I don’t have an answer to that one/)).toBeInTheDocument();
+    const line = within(panel).getByRole("group", { name: "Support line" });
+    expect(within(line).getByRole("link", { name: /Call \+91 78296 00018/ })).toHaveAttribute("href", "tel:+917829600018");
+    expect(within(line).getByRole("link", { name: "WhatsApp" })).toHaveAttribute("href", "https://wa.me/917829600018");
+  });
+
+  it("hands an unanswered question over to live chat", async () => {
+    installFakeApi(signedIn(customer));
+    const user = userEvent.setup();
+    renderRoute("/about");
+    await user.click(await screen.findByRole("button", { name: "Chat with ManushyaM support" }));
+    const panel = screen.getByRole("dialog", { name: "ManushyaM support chat" });
+    await waitFor(() => expect(within(panel).queryByText("Loading…")).not.toBeInTheDocument());
+    await user.type(within(panel).getByLabelText("Ask a question"), "xylophone zebra{Enter}");
+    await user.click(within(panel).getByRole("button", { name: "Chat with our team" }));
+    expect(await within(panel).findByLabelText("Type your message")).toHaveValue("xylophone zebra");
+    await user.click(within(panel).getByRole("button", { name: /Ask the assistant/ }));
+    expect(within(panel).getByText("xylophone zebra")).toBeInTheDocument();
+  });
+
   it("asks guests to sign in (or use WhatsApp)", async () => {
     installFakeApi(catalogApi());
     const user = userEvent.setup();
     renderRoute("/faq");
     await user.click(await screen.findByRole("button", { name: "Chat with ManushyaM support" }));
     const panel = screen.getByRole("dialog", { name: "ManushyaM support chat" });
+    await user.click(within(panel).getByRole("button", { name: "Talk to our team" }));
     expect(within(panel).getByRole("link", { name: "Sign in to chat" })).toHaveAttribute("href", "/login?next=%2Ffaq%3Fchat%3Dopen");
     expect(within(panel).getByRole("link", { name: /WhatsApp/ })).toHaveAttribute("href", "https://wa.me/917829600018");
   });
@@ -86,7 +123,8 @@ describe("customer chat widget", () => {
     renderRoute("/faq");
     await user.click(await screen.findByRole("button", { name: "Chat with ManushyaM support" }));
     const panel = screen.getByRole("dialog", { name: "ManushyaM support chat" });
-    expect(await within(panel).findByText("Namaste! How can we help?")).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Talk to our team" }));
+    expect(await within(panel).findByText(/A team member will join you shortly/)).toBeInTheDocument();
 
     await user.type(within(panel).getByLabelText("Type your message"), "Where is my order?{Enter}");
     expect(fake.calls.find((c) => c.path === "/api/chat" && c.method === "POST").body).toEqual({ message: "Where is my order?", clientId: expect.any(String) });
@@ -167,5 +205,56 @@ describe("support desk", () => {
     expect(fake.calls.some((c) => c.path === "/api/chat/c1/accept")).toBe(true);
     expect(screen.getByRole("tab", { name: "My chats (1)" })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /All chats/ })).not.toBeInTheDocument();
+  });
+
+  it("shows the customer's details, every order, cart and addresses next to the chat", async () => {
+    const chat = { id: "c1", status: "active", agent: { name: "Sunil" }, customer: { id: "u1", name: "Ananya Sharma", email: "ananya@example.com", phone: "9876543210" }, assignedToId: "s1", unread: 0, lastMessageAt: "2026-10-04T10:00:00Z", lastMessagePreview: "Where is my order?", messageCount: 1 };
+    const order = (n, status = "shipped") => ({ id: `o${n}`, orderNumber: `MM261004-ORD${String(n).padStart(2, "0")}`, status, paymentMethod: "cod", amounts: { total: 49900 }, coupon: null, refund: null, awb: n === 1 ? "AWB12345" : null, courier: n === 1 ? "Delhivery" : null, shipTo: "Bengaluru 560001", items: [{ sku: "MM-MEN-THERAPY", name: "Men Anti-Hairfall Therapy", variantLabel: "Kit", image: null, qty: 1, price: 49900, lineTotal: 49900 }], createdAt: "2026-10-04T10:00:00Z", deliveredAt: null });
+    const cart = { lines: [{ sku: "MM-WOMEN-COMBO", slug: "women-anti-hairfall-combo", name: "Women Anti-Hairfall Combo", variantLabel: "Combo", image: null, price: 79900, mrp: null, qty: 1, availableQty: 1, inStock: true, lowStock: null, lineTotal: 79900, addedAt: null }], unavailable: [], count: 1, subtotal: 79900, discount: 0, total: 79900, coupon: null, issues: [], updatedAt: "2026-10-04T09:00:00Z" };
+    const fake = installFakeApi(
+      signedIn(staff, {
+        "GET /api/chat/staff/queue": () => [200, { chats: [] }],
+        "GET /api/chat/staff/active": () => [200, { chats: [chat] }],
+        "GET /api/chat/c1": () => [200, { chat }],
+        "GET /api/chat/c1/messages": () => [200, { messages: [], hasMore: false }],
+        "POST /api/chat/c1/read": () => [204, null],
+        "GET /api/chat/c1/customer": () => [
+          200,
+          {
+            customer: { id: "u1", name: "Ananya Sharma", email: "ananya@example.com", phone: "9876543210", role: "customer", emailVerified: true, createdAt: "2026-01-02T00:00:00Z", lastLoginAt: "2026-10-04T08:00:00Z", status: "active" },
+            stats: { orders: 21, spent: 1047900, lastOrderAt: "2026-10-04T10:00:00Z" },
+            orders: { orders: Array.from({ length: 20 }, (_, i) => order(i + 1)), total: 21, page: 1, pages: 2 },
+            cart,
+            addresses: [{ id: "a1", fullName: "Ananya Sharma", line1: "12 MG Road", city: "Bengaluru", state: "Karnataka", pincode: "560001", phone: "9876543210", isDefault: true }],
+            wishlist: [],
+          },
+        ],
+        "GET /api/chat/c1/customer/orders": () => [200, { orders: [order(21, "delivered")], total: 21, page: 2, pages: 2 }],
+      })
+    );
+    const user = userEvent.setup();
+    renderRoute("/admin/support");
+    await user.click(await screen.findByRole("tab", { name: "My chats (1)" }));
+    await user.click(await screen.findByRole("button", { name: /Ananya Sharma/ }));
+    await user.click(await screen.findByRole("button", { name: "Customer details" }));
+
+    const panel = await screen.findByRole("region", { name: "Customer details" });
+    expect(within(panel).getByText("Customer since 2 Jan 2026", { exact: false })).toBeInTheDocument();
+    expect(within(panel).getByRole("tab", { name: "Orders (21)" })).toHaveAttribute("aria-selected", "true");
+    const orders = within(panel).getByRole("list", { name: "Orders" });
+    expect(within(orders).getAllByRole("listitem").filter((li) => li.parentElement === orders)).toHaveLength(20);
+    expect(within(panel).getByRole("link", { name: "Open order MM261004-ORD01" })).toHaveAttribute("href", "/admin/orders?q=MM261004-ORD01");
+    // Staff don't get a link to the admin-only user profile.
+    expect(within(panel).queryByRole("link", { name: /Open full profile/ })).not.toBeInTheDocument();
+
+    await user.click(within(panel).getByRole("button", { name: "Show more orders" }));
+    expect(await within(panel).findByText("MM261004-ORD21")).toBeInTheDocument();
+    expect(fake.calls.some((c) => c.path === "/api/chat/c1/customer/orders" && c.query.page === "2")).toBe(true);
+    expect(within(panel).queryByRole("button", { name: "Show more orders" })).not.toBeInTheDocument();
+
+    await user.click(within(panel).getByRole("tab", { name: "Cart (1)" }));
+    expect(within(panel).getByRole("link", { name: "Women Anti-Hairfall Combo" })).toBeInTheDocument();
+    await user.click(within(panel).getByRole("tab", { name: "Addresses (1)" }));
+    expect(within(panel).getByText("12 MG Road")).toBeInTheDocument();
   });
 });

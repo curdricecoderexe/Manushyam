@@ -76,7 +76,7 @@ export default function RichTextEditor({ value, onChange, label = "Article text"
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) =>
-      e
+      e && !e.isDestroyed
         ? {
             h2: e.isActive("heading", { level: 2 }),
             h3: e.isActive("heading", { level: 3 }),
@@ -97,10 +97,12 @@ export default function RichTextEditor({ value, onChange, label = "Article text"
 
   // A different article loaded into the same editor (e.g. after "Save" returns the sanitised HTML).
   useEffect(() => {
-    if (editor && value !== undefined && value !== editor.getHTML() && !(value === "" && editor.isEmpty)) editor.commands.setContent(value || "", { emitUpdate: false });
+    // In development React mounts twice, so this can run against an editor that was already torn down.
+    if (!editor || editor.isDestroyed || value === undefined) return;
+    if (value !== editor.getHTML() && !(value === "" && editor.isEmpty)) editor.commands.setContent(value || "", { emitUpdate: false });
   }, [editor, value]);
 
-  if (!editor) return null;
+  if (!editor || editor.isDestroyed) return null;
   const chain = () => editor.chain().focus();
   return (
     <div className="overflow-hidden rounded-md border border-sand-400 bg-white focus-within:border-gold-600">

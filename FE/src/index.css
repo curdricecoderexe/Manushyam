@@ -37,7 +37,7 @@
   --c-cream-300: 241 228 208;
   --c-sand-400: 230 213 189;
   --c-sand-500: 214 190 152;
-  --c-ink-500: 122 108 96;
+  --c-ink-500: 116 102 90; /* ≥4.5:1 on cream-200 (axe, WCAG AA) */
   --c-ink-700: 74 63 54;
   --c-danger-50: 251 234 230;
   --c-danger-600: 163 52 31;
@@ -82,7 +82,7 @@ html.admin-ui {
   --c-cream-300: 227 217 204;
   --c-sand-400: 232 224 213;
   --c-sand-500: 213 200 184;
-  --c-ink-500: 118 105 93;
+  --c-ink-500: 110 98 87; /* ≥4.5:1 on panel-muted */
   --c-ink-700: 63 53 45;
   --c-danger-50: 251 235 233;
   --c-danger-600: 180 35 24;
@@ -167,6 +167,10 @@ html.admin-ui.admin-dark {
   }
   a {
     @apply text-gold-700 transition-colors duration-200 hover:text-brown-700;
+  }
+  /* Unstyled links are inline text links: underline them (WCAG 1.4.1, not colour alone). */
+  a:not([class]) {
+    @apply underline underline-offset-2;
   }
   :focus-visible {
     @apply outline outline-2 outline-offset-[3px] outline-gold-500;
@@ -267,12 +271,22 @@ html.admin-ui.admin-dark {
   :is(.admin-shell, .admin-scope) :is(.font-sans, button, input, select, textarea) {
     font-family: inherit;
   }
+  /* Live storefront preview (product editor): keeps the shop's own typography inside the admin. */
+  .admin-shell .storefront-preview {
+    font-family: theme("fontFamily.sans");
+    letter-spacing: normal;
+    line-height: 1.65;
+    @apply text-base text-ink-700;
+  }
+  .admin-shell .storefront-preview :is(h1, h2, h3, h4, .font-serif) {
+    font-family: theme("fontFamily.serif");
+  }
   /* Hierarchy by weight and colour, not size: page titles in the brand green, section titles in near-black. */
-  :is(.admin-shell, .admin-scope) :is(h1, h2, h3, h4, .font-serif):not(:where(.article-body, .ProseMirror) *) {
+  :is(.admin-shell, .admin-scope) :is(h1, h2, h3, h4, .font-serif):not(:where(.article-body, .ProseMirror, .storefront-preview) *) {
     font-family: inherit;
     @apply font-semibold tracking-[-0.01em];
   }
-  .admin-shell h1:not(:where(.article-body, .ProseMirror, .admin-band) *) {
+  .admin-shell h1:not(:where(.article-body, .ProseMirror, .admin-band, .storefront-preview) *) {
     color: rgb(var(--c-heading));
   }
   /* Radii: 12px cards and panels, 8px chips, 4px fields; buttons are pills (below). */

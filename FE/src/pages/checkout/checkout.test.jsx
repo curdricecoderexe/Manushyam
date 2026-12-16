@@ -244,7 +244,7 @@ describe("my orders", () => {
     renderRoute("/account");
     const card = (await screen.findByText(N)).closest("li");
     expect(within(card).getByText("Confirmed")).toBeInTheDocument();
-    await user.click(within(card).getByRole("link", { name: `View order ${N}` }));
+    await user.click(within(card).getByRole("link", { name: `View details of order ${N}` }));
 
     expect(await screen.findByRole("heading", { name: `Order ${N}` })).toBeInTheDocument();
     const timeline = screen.getByRole("list", { name: "Order progress" });

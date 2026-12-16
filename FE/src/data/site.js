@@ -16,10 +16,16 @@ export const ANNOUNCEMENTS = [
   { icon: "box", text: "Shiprocket Shipping" },
 ];
 
+// Support line for calls. Set VITE_SUPPORT_PHONE (+91XXXXXXXXXX) if it isn't the WhatsApp number.
+const phone = import.meta.env.VITE_SUPPORT_PHONE || "+917829600018";
+
 export const CONTACT = {
+  phone,
+  phoneDisplay: phone.replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2"),
   whatsapp: "917829600018",
   whatsappDisplay: "+91 78296 00018",
-  careEmail: "care@manushyam.com",
+  // Set VITE_SUPPORT_EMAIL in FE/.env to the same address as SUPPORT_EMAIL on the API.
+  careEmail: import.meta.env.VITE_SUPPORT_EMAIL || "care@manushyam.com",
   helloEmail: "hello@manushyam.com",
 };
 

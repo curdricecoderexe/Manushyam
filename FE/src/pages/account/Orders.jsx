@@ -81,8 +81,9 @@ export default function Orders() {
                       </div>
                       <div className="flex items-center gap-4">
                         <span className="font-serif text-xl font-bold text-brown-700">{formatPaise(o.amounts.total)}</span>
-                        <Link to={`/account/orders/${o.orderNumber}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }))} aria-label={`View order ${o.orderNumber}`}>
-                          {o.status === "cod_pending_confirmation" ? "Confirm order" : "View details"}
+                        <Link to={`/account/orders/${o.orderNumber}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
+                          {o.status === "cod_pending_confirmation" ? "Confirm order" : "View details"}{" "}
+                          <span className="sr-only">of order {o.orderNumber}</span>
                         </Link>
                       </div>
                     </div>

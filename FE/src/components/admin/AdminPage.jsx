@@ -49,10 +49,11 @@ export function AdminPage({ title, subtitle, eyebrow, actions, children, classNa
 
 const MOTION_TAGS = { section: motion.section, div: motion.div, form: motion.form, article: motion.article, aside: motion.aside };
 
-export function Panel({ title, actions, children, className, as: Comp = "section" }) {
+export function Panel({ title, actions, children, className, id, as: Comp = "section" }) {
   const Animated = MOTION_TAGS[Comp] ?? motion.section;
   return (
     <Animated
+      id={id}
       aria-label={typeof title === "string" ? title : undefined}
       className={cn("admin-card min-w-0 overflow-hidden", className)}
       initial={{ opacity: 0, y: 14 }}

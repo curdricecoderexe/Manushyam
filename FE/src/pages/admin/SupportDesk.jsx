@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { motion } from "motion/react";
-import { ArrowLeft, MessagesSquare, Send } from "lucide-react";
+import { ArrowLeft, MessagesSquare, Send, UserRound } from "lucide-react";
 import { Seo } from "../../components/Seo";
 import { StatusPill } from "../../components/ui/primitives";
 import { Button } from "../../components/ui/button";
+import { Dialog } from "../../components/ui/Dialog";
+import { ChatCustomerPanel } from "../../components/admin/ChatCustomerPanel";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useAuth } from "../../auth/context";
 import { useRealtime, useSocketEvent } from "../../realtime/context";
 import { api } from "../../lib/api";
@@ -79,7 +82,7 @@ function ChatList({ chats, selectedId, onSelect, empty }) {
   );
 }
 
-function Thread({ chatId, me, onChanged, onBack }) {
+function Thread({ chatId, me, onChanged, onBack, customerOpen, onToggleCustomer }) {
   const { socket, connected } = useRealtime();
   const [chat, setChat] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -203,7 +206,13 @@ function Thread({ chatId, me, onChanged, onBack }) {
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {chat.customer && (
+            <Button size="sm" variant="outline" onClick={onToggleCustomer} aria-pressed={customerOpen}>
+              <UserRound className="h-4 w-4" aria-hidden="true" />
+              Customer details
+            </Button>
+          )}
           <StatusPill tone={TONE[chat.status]}>
             {LABEL[chat.status]}
             {chat.agent && chat.status === "active" ? ` · ${chat.agent.name}` : ""}
@@ -284,6 +293,15 @@ export default function SupportDesk() {
   const [tab, setTab] = useState("queue");
   const [selected, setSelected] = useState(null);
   const { connected } = useRealtime();
+  // Customer details: a third column on wide screens (open by default), a drawer on smaller ones.
+  const wide = useMediaQuery("(min-width: 1280px)");
+  const [columnOpen, setColumnOpen] = useState(true);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const select = (id) => {
+    setSelected(id);
+    setDrawerOpen(false);
+  };
+  const showColumn = Boolean(selected) && wide && columnOpen;
 
   useSocketEvent("queue:updated", reload);
   const onUpdated = useCallback(() => reload(), [reload]);
@@ -324,7 +342,7 @@ export default function SupportDesk() {
           {error}
         </p>
       )}
-      <div className="grid min-h-0 flex-1 overflow-hidden rounded-2xl border border-sand-400/70 bg-white shadow-[0_1px_2px_rgba(20,13,7,0.04),0_8px_24px_-12px_rgba(74,44,12,0.10)] md:grid-cols-[300px_1fr] lg:grid-cols-[340px_1fr]">
+      <div className={cn("grid min-h-0 flex-1 overflow-hidden rounded-2xl border border-sand-400/70 bg-white shadow-[0_1px_2px_rgba(20,13,7,0.04),0_8px_24px_-12px_rgba(74,44,12,0.10)] md:grid-cols-[300px_1fr] lg:grid-cols-[340px_1fr]", showColumn && "xl:grid-cols-[300px_1fr_400px] 2xl:grid-cols-[340px_1fr_440px]")}>
         <div className={cn("min-h-0 flex-col border-sand-400/70 md:flex md:border-r", selected ? "hidden" : "flex")}>
           <div role="tablist" aria-label="Conversations" className="flex gap-1 border-b border-sand-400/70 p-2">
             {tabs.map((t) => (
@@ -344,12 +362,20 @@ export default function SupportDesk() {
             ))}
           </div>
           <div role="tabpanel" aria-label={current.label} className="min-h-0 flex-1 overflow-y-auto">
-            {lists.loaded ? <ChatList chats={current.chats} selectedId={selected} onSelect={setSelected} empty={current.empty} /> : <p className="p-4 text-sm text-ink-500">Loading…</p>}
+            {lists.loaded ? <ChatList chats={current.chats} selectedId={selected} onSelect={select} empty={current.empty} /> : <p className="p-4 text-sm text-ink-500">Loading…</p>}
           </div>
         </div>
         <div className={cn("min-h-0", !selected && "hidden md:block")}>
           {selected ? (
-            <Thread key={selected} chatId={selected} me={user} onChanged={reload} onBack={() => setSelected(null)} />
+            <Thread
+              key={selected}
+              chatId={selected}
+              me={user}
+              onChanged={reload}
+              onBack={() => setSelected(null)}
+              customerOpen={wide ? columnOpen : drawerOpen}
+              onToggleCustomer={() => (wide ? setColumnOpen((o) => !o) : setDrawerOpen(true))}
+            />
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-ink-500">
               <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gold-50 text-gold-700 ring-1 ring-inset ring-gold-400/25">
@@ -359,7 +385,17 @@ export default function SupportDesk() {
             </div>
           )}
         </div>
+        {showColumn && (
+          <aside className="min-h-0 overflow-y-auto border-l border-sand-400/70 bg-panel-muted/40">
+            <ChatCustomerPanel key={selected} chatId={selected} isAdmin={isAdmin} onClose={() => setColumnOpen(false)} />
+          </aside>
+        )}
       </div>
+      {!wide && selected && (
+        <Dialog open={drawerOpen} onClose={() => setDrawerOpen(false)} title="Customer details" hideTitle side="right" className="admin-scope w-full max-w-[520px] overflow-y-auto">
+          <ChatCustomerPanel key={selected} chatId={selected} isAdmin={isAdmin} onClose={() => setDrawerOpen(false)} />
+        </Dialog>
+      )}
     </div>
   );
 }

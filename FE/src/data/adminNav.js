@@ -1,4 +1,4 @@
-import { LayoutGrid, ShoppingBag, Package, Users, Ticket, Truck, Box, Image, PenLine, Star, BarChart3, Activity, MessageSquare, Inbox, Settings } from "lucide-react";
+import { LayoutGrid, ShoppingBag, Package, Users, Ticket, Truck, Box, Image, PenLine, Star, BarChart3, Activity, MessageSquare, Inbox, Settings, ShieldCheck, CreditCard, Radar } from "lucide-react";
 
 // `staff: true` items are visible to the staff role; everything else is admin-only (also enforced on the server).
 export const ADMIN_NAV = [
@@ -7,6 +7,7 @@ export const ADMIN_NAV = [
     group: "Commerce",
     items: [
       { to: "/admin/orders", label: "Orders", icon: ShoppingBag, staff: true },
+      { to: "/admin/payments", label: "Payments & webhooks", icon: CreditCard },
       { to: "/admin/products", label: "Inventory", icon: Package, staff: true },
       { to: "/admin/users", label: "Users", icon: Users },
       { to: "/admin/coupons", label: "Coupons", icon: Ticket },
@@ -36,7 +37,14 @@ export const ADMIN_NAV = [
       { to: "/admin/inbox", label: "Inbox", icon: Inbox, staff: true },
     ],
   },
-  { group: "System", items: [{ to: "/admin/settings", label: "Settings & audit log", icon: Settings }] },
+  {
+    group: "System",
+    items: [
+      { to: "/admin/blue-team", label: "Blue team ops", icon: Radar },
+      { to: "/admin/security", label: "Security center", icon: ShieldCheck },
+      { to: "/admin/settings", label: "Settings & audit log", icon: Settings },
+    ],
+  },
 ];
 
 export function navForRole(role) {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import logo from "../../assets/brand/logo.png";
+import logo from "../../assets/brand/logo.webp";
 import { isCrawler } from "../../lib/crawler";
 
 export const INTRO_KEY = "mm_intro_seen";
