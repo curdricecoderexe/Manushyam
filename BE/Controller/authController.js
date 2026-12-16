@@ -7,6 +7,7 @@ const tokens = require("../Services/tokens");
 const mailer = require("../Services/mailer");
 const { invalidateUser } = require("../Services/userCache");
 const { AppError } = require("../Utils/AppError");
+const { recordEvent } = require("../Services/security");
 
 const MAX_FAILED_LOGINS = 8;
 const LOCK_MS = 15 * 60 * 1000;
@@ -14,6 +15,19 @@ const LOCK_MS = 15 * 60 * 1000;
 function maskEmail(email) {
   const [local, domain] = email.split("@");
   return `${local.slice(0, 2)}${"•".repeat(Math.max(1, local.length - 2))}@${domain}`;
+}
+
+// Wrong or locked verification codes are security events; the original error is rethrown.
+async function verifyOrRecord(req, args) {
+  try {
+    return await otp.verifyChallenge(args);
+  } catch (err) {
+    if (err instanceof AppError) {
+      const locked = err.code === "OTP_LOCKED";
+      recordEvent(req, { type: locked ? "auth.otp_locked" : "auth.otp_failed", severity: locked ? "high" : "medium", email: args.email, details: { purpose: args.purpose } });
+    }
+    throw err;
+  }
 }
 
 async function startSession(res, user, req, familyId) {
@@ -40,7 +54,7 @@ async function registerStart(req, res) {
 }
 
 async function registerVerify(req, res) {
-  const challenge = await otp.verifyChallenge({ ...req.body, purpose: "register" });
+  const challenge = await verifyOrRecord(req, { ...req.body, purpose: "register" });
   const { name, passwordHash } = challenge.payload || {};
   let user;
   try {
@@ -49,6 +63,7 @@ async function registerVerify(req, res) {
     if (err.code === 11000) throw AppError.conflict("An account with this email already exists. Please sign in.");
     throw err;
   }
+  recordEvent(req, { type: "auth.login", severity: "info", user: user._id, email: user.email, details: { method: "register" } });
   return res.status(201).json(await startSession(res, user, req));
 }
 
@@ -59,16 +74,23 @@ async function login(req, res) {
   const user = await User.findOne({ email }).select("+passwordHash +failedLoginCount +lockUntil");
 
   if (user?.lockUntil && user.lockUntil > new Date()) {
+    recordEvent(req, { type: "auth.login_failed", severity: "medium", user: user._id, email, details: { reason: "locked" } });
     throw new AppError(429, "ACCOUNT_LOCKED", "Too many failed attempts. Try again in 15 minutes or reset your password.");
   }
 
   const ok = await verifyPassword(password, user?.passwordHash);
+  if (user && ok && user.blockedAt && !user.deletedAt) {
+    recordEvent(req, { type: "auth.login_failed", severity: "medium", user: user._id, email, details: { reason: "blocked" } });
+    throw new AppError(403, "ACCOUNT_BLOCKED", "This account has been blocked. Contact support.");
+  }
   if (!user || !ok || !user.isActive || user.deletedAt) {
     if (user && !ok) {
       const failed = (user.failedLoginCount || 0) + 1;
       const update = failed >= MAX_FAILED_LOGINS ? { failedLoginCount: 0, lockUntil: new Date(Date.now() + LOCK_MS) } : { failedLoginCount: failed };
       await User.updateOne({ _id: user._id }, { $set: update });
+      if (update.lockUntil) recordEvent(req, { type: "auth.locked", severity: "high", user: user._id, email, details: { attempts: MAX_FAILED_LOGINS } });
     }
+    recordEvent(req, { type: "auth.login_failed", severity: "low", user: user?._id, email, details: { reason: !user ? "unknown_email" : !ok ? "bad_password" : "inactive" } });
     throw new AppError(401, "INVALID_CREDENTIALS", "Email or password is incorrect.");
   }
 
@@ -84,15 +106,17 @@ async function login(req, res) {
   }
 
   await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+  recordEvent(req, { type: "auth.login", severity: "info", user: user._id, email: user.email, details: { method: "password" } });
   return res.json({ otpRequired: false, ...(await startSession(res, user, req)) });
 }
 
 async function loginVerify(req, res) {
-  const challenge = await otp.verifyChallenge({ ...req.body, purpose: "login" });
+  const challenge = await verifyOrRecord(req, { ...req.body, purpose: "login" });
   const user = await User.findById(challenge.user);
   if (!user || !user.isActive || user.deletedAt) throw new AppError(401, "INVALID_CREDENTIALS", "This account is not available.");
   user.lastLoginAt = new Date();
   await user.save();
+  recordEvent(req, { type: "auth.login", severity: "info", user: user._id, email: user.email, details: { method: "otp" } });
   return res.json(await startSession(res, user, req));
 }
 
@@ -144,7 +168,7 @@ async function forgotPassword(req, res) {
 
 async function resetPassword(req, res) {
   const { email, code, password } = req.body;
-  const challenge = await otp.verifyChallenge({ purpose: "reset", email, code });
+  const challenge = await verifyOrRecord(req, { purpose: "reset", email, code });
   const passwordHash = await hashPassword(password);
   await User.updateOne(
     { _id: challenge.user },
@@ -152,6 +176,7 @@ async function resetPassword(req, res) {
   );
   await tokens.revokeAllForUser(challenge.user);
   invalidateUser(challenge.user);
+  recordEvent(req, { type: "auth.password_reset", severity: "info", user: challenge.user, email });
   await mailer.sendPasswordChangedEmail({ to: email });
   return res.json({ message: "Your password has been reset. Please sign in." });
 }

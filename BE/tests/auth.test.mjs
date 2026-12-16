@@ -6,6 +6,8 @@ import { buildApp, startDb, stopDb, clearDb, outbox, lastCode, refreshCookie, re
 
 const require = createRequire(import.meta.url);
 const { User } = require("../Models/User.js");
+const { RefreshToken } = require("../Models/RefreshToken.js");
+const { REUSE_GRACE_MS } = require("../Services/tokens.js");
 const { invalidateUser } = require("../Services/userCache.js");
 
 const app = buildApp();
@@ -140,6 +142,33 @@ describe("one-time codes", () => {
     expect([a.status, b.status].sort()).toEqual([200, 400]);
   });
 
+  it("resends a fresh code after the cooldown, retires the old one, and caps the number of sends", async () => {
+    const { OtpChallenge } = require("../Models/OtpChallenge.js");
+    const { email, password } = await registerUser(app);
+    const start = await request(app).post("/api/auth/login").send({ email, password });
+    const { challengeId } = start.body;
+    const firstCode = lastCode(email);
+    const age = () => OtpChallenge.updateOne({ challengeId }, { $set: { lastSentAt: new Date(Date.now() - 31 * 1000) } });
+
+    await age();
+    const resent = await request(app).post("/api/auth/otp/resend").send({ challengeId });
+    expect(resent.status).toBe(200);
+    const secondCode = lastCode(email);
+    expect(secondCode).not.toBe(firstCode);
+    // The first code no longer works (unless the two happen to be equal, 1 in a million).
+    if (firstCode !== secondCode) expect((await request(app).post("/api/auth/login/verify").send({ challengeId, code: firstCode })).status).toBe(400);
+
+    // Four more resends reach the cap of five sends; the next is refused.
+    await OtpChallenge.updateOne({ challengeId }, { $set: { sendCount: 5 } });
+    await age();
+    const capped = await request(app).post("/api/auth/otp/resend").send({ challengeId });
+    expect(capped.status).toBe(429);
+    expect(capped.body.error.code).toBe("OTP_SEND_LIMIT");
+
+    // A consumed or unknown challenge can't be resent.
+    expect((await request(app).post("/api/auth/otp/resend").send({ challengeId: "00000000-0000-4000-8000-000000000000" })).status).toBe(400);
+  });
+
   it("enforces a cooldown on resending", async () => {
     const { email, password } = await registerUser(app);
     const start = await request(app).post("/api/auth/login").send({ email, password });
@@ -157,11 +186,35 @@ describe("sessions", () => {
     const newCookie = refreshCookie(first);
     expect(newCookie).not.toBe(cookie);
 
+    // Past the same-browser grace window a replay is treated as theft.
+    await RefreshToken.updateMany({ rotatedAt: { $exists: true } }, { $set: { rotatedAt: new Date(Date.now() - REUSE_GRACE_MS - 1000) } });
     const replay = await request(app).post("/api/auth/refresh").set("Origin", ORIGIN).set("Cookie", cookie);
     expect(replay.status).toBe(401);
     // Theft detection: the legitimate newer token is revoked too.
     const after = await request(app).post("/api/auth/refresh").set("Origin", ORIGIN).set("Cookie", newCookie);
     expect(after.status).toBe(401);
+  });
+
+  it("lets the same browser retry with the just-rotated token for a few seconds (reload during refresh)", async () => {
+    const { cookie } = await registerUser(app);
+    const first = await request(app).post("/api/auth/refresh").set("Origin", ORIGIN).set("Cookie", cookie).expect(200);
+    // The response was lost (page reloaded): the old cookie comes back right away from the same browser.
+    const retry = await request(app).post("/api/auth/refresh").set("Origin", ORIGIN).set("Cookie", cookie).expect(200);
+    expect(refreshCookie(retry)).toBeTruthy();
+    // Both successors stay valid: nothing was revoked.
+    await request(app).post("/api/auth/refresh").set("Origin", ORIGIN).set("Cookie", refreshCookie(first)).expect(200);
+    await request(app).post("/api/auth/refresh").set("Origin", ORIGIN).set("Cookie", refreshCookie(retry)).expect(200);
+    // Two tabs refreshing with the same cookie at the same moment both succeed.
+    const { cookie: c2 } = await registerUser(app);
+    const both = await Promise.all([0, 1].map(() => request(app).post("/api/auth/refresh").set("Origin", ORIGIN).set("Cookie", c2)));
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+  });
+
+  it("still revokes on a quick replay from another browser", async () => {
+    const { cookie } = await registerUser(app);
+    const first = await request(app).post("/api/auth/refresh").set("Origin", ORIGIN).set("Cookie", cookie).expect(200);
+    await request(app).post("/api/auth/refresh").set("Origin", ORIGIN).set("User-Agent", "curl/8.4.0").set("Cookie", cookie).expect(401);
+    await request(app).post("/api/auth/refresh").set("Origin", ORIGIN).set("Cookie", refreshCookie(first)).expect(401);
   });
 
   it("only accepts cookie refreshes from our own origin", async () => {

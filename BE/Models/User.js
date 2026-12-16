@@ -20,6 +20,10 @@ const userSchema = new mongoose.Schema(
     // Set when the customer deleted their own account but GST orders had to be kept (DPDP erasure):
     // name/email/phone are replaced and the account can never be restored.
     anonymizedAt: { type: Date },
+    // Blocked by an admin (abuse, fraud): can't sign in until unblocked. isActive is false while blocked.
+    blockedAt: { type: Date },
+    blockedReason: { type: String, maxlength: 300 },
+    blockedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }
 );

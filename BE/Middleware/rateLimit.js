@@ -1,4 +1,5 @@
 const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
+const { onRateLimited } = require("../Services/security");
 
 // In-memory store for now (single instance). Swap `store` for a Redis store when scaling out (plan §1).
 // `silent` answers 204 instead of 429 (analytics beacons: nothing for a client to retry or show).
@@ -12,6 +13,7 @@ function limiter({ windowMs, max, name, keyByUser = false, silent = false }) {
     keyGenerator: (req) => (keyByUser && req.user ? `u:${req.user.id}` : `ip:${ipKeyGenerator(req.ip, 56)}`),
     handler: (req, res) => {
       if (silent) return res.status(204).end();
+      onRateLimited(req, name);
       return res.status(429).json({
         error: { code: "RATE_LIMITED", message: "Too many requests. Please slow down.", limiter: name, requestId: req.id },
       });

@@ -16,7 +16,11 @@ const ORDER_STATUSES = [
 ];
 const PAYMENT_METHODS = ["razorpay", "cod"];
 const DELIVERY_METHODS = ["standard", "express"];
-const HISTORY_SOURCES = ["customer", "staff", "admin", "system", "razorpay", "shiprocket"];
+// Razorpay dispute states (payment.dispute.* webhooks).
+const DISPUTE_STATUSES = ["open", "under_review", "action_required", "won", "lost", "closed"];
+const HISTORY_SOURCES = ["customer", "staff", "admin", "system", "razorpay", "shiprocket", "india_post"];
+// Who carries the parcel. Empty = Shiprocket, or a courier entered by hand.
+const SHIPPING_PARTNERS = ["shiprocket", "india_post"];
 
 // Customers can cancel up to (not including) packing.
 const CUSTOMER_CANCELLABLE = ["payment_pending", "cod_pending_confirmation", "paid", "cod_confirmed", "processing"];
@@ -36,6 +40,8 @@ const itemSchema = new mongoose.Schema(
     qty: { type: Number, required: true, min: 1 },
     lineTotal: { ...paise, required: true },
     weightGrams: Number,
+    // GST HSN code at the time of sale (printed on the invoice).
+    hsn: String,
   },
   { _id: false }
 );
@@ -110,6 +116,21 @@ const orderSchema = new mongoose.Schema(
         type: [{ _id: false, paymentId: String, amount: Number, refundId: String, status: { type: String, enum: ["pending", "processed", "failed"] } }],
         default: undefined,
       },
+      // Latest state of a chargeback / dispute raised against this order's payment (Razorpay webhooks).
+      dispute: {
+        type: {
+          _id: false,
+          id: String,
+          status: { type: String, enum: DISPUTE_STATUSES },
+          phase: String,
+          amount: Number,
+          reason: { type: String, maxlength: 200 },
+          respondBy: Date,
+          openedAt: Date,
+          updatedAt: Date,
+        },
+        default: undefined,
+      },
     },
     cod: { _id: false, challengeId: String, confirmedAt: Date },
     refund: {
@@ -126,8 +147,10 @@ const orderSchema = new mongoose.Schema(
     },
     shipment: {
       _id: false,
+      partner: { type: String, enum: SHIPPING_PARTNERS },
       shiprocketOrderId: String,
       shipmentId: String,
+      // India Post: the article number.
       awb: { type: String, index: { sparse: true } },
       courier: String,
       trackingUrl: String,
@@ -139,6 +162,9 @@ const orderSchema = new mongoose.Schema(
       volumetricWeightGrams: Number,
       courierId: String,
       bookedAt: Date,
+      // India Post: service code (SP / BP) and when the booking file was accepted.
+      service: String,
+      manifestedAt: Date,
       pickupScheduledAt: Date,
       pickupDate: String,
       // Booking failed (retry from the order panel) / booked but pickup or label still pending.
@@ -150,6 +176,31 @@ const orderSchema = new mongoose.Schema(
       cancelledAt: Date,
       events: { type: [{ _id: false, at: Date, status: String, location: String, activity: String }], default: [] },
       lastSyncedAt: Date,
+      // Sent to Shiprocket ahead of packing ("push"), before any courier is assigned.
+      pushedAt: Date,
+      invoiceUrl: String,
+      // Every Shiprocket action taken from the order panel (push, AWB, pickup, NDR…), newest last.
+      log: {
+        type: [{ _id: false, at: Date, action: String, ok: Boolean, note: { type: String, maxlength: 300 }, by: { type: mongoose.Schema.Types.ObjectId, ref: "User" } }],
+        default: [],
+      },
+      // Last answer given for a failed delivery attempt.
+      ndr: { _id: false, action: { type: String, enum: ["re-attempt", "return"] }, comments: String, at: Date, by: { type: mongoose.Schema.Types.ObjectId, ref: "User" } },
+      // Reverse pickup from the customer after delivery.
+      return: {
+        _id: false,
+        shiprocketOrderId: String,
+        shipmentId: String,
+        awb: String,
+        courier: String,
+        trackingUrl: String,
+        labelUrl: String,
+        lastStatus: String,
+        reason: { type: String, maxlength: 300 },
+        error: { type: String, maxlength: 300 },
+        createdAt: Date,
+        cancelledAt: Date,
+      },
     },
     cancelReason: { type: String, maxlength: 300 },
     invoiceNumber: { type: String, index: { unique: true, sparse: true } },
@@ -231,18 +282,59 @@ const idempotencyKeySchema = new mongoose.Schema(
 idempotencyKeySchema.index({ user: 1, key: 1 }, { unique: true });
 idempotencyKeySchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
-// Every processed webhook delivery, so a retried or replayed event is applied only once.
+// Webhook inbox: every signature-verified delivery is recorded (with a minimal, PII-free copy of the
+// payload) before it is applied. The unique (provider, eventId) index makes a repeat delivery a no-op;
+// a failed or stuck event is retried by Razorpay's redelivery, the /api/cron/webhooks-retry job, or an
+// admin replay. Old documents without a status were processed under the earlier scheme.
+const WEBHOOK_STATUSES = ["processing", "processed", "failed", "ignored"];
 const webhookEventSchema = new mongoose.Schema(
   {
     provider: { type: String, enum: ["razorpay", "shiprocket"], required: true },
     eventId: { type: String, required: true },
     type: String,
+    status: { type: String, enum: WEBHOOK_STATUSES },
+    attempts: { type: Number, default: 0 },
+    lastError: { type: String, maxlength: 500 },
+    // Why an event was acknowledged without being applied (unknown type, other account…).
+    note: { type: String, maxlength: 200 },
+    payload: mongoose.Schema.Types.Mixed,
+    // Ids pulled out of the payload for searching: rzp order / payment / refund / dispute ids, AWB.
+    refs: { type: [String], default: undefined },
     order: { type: mongoose.Schema.Types.ObjectId, ref: "Order" },
+    orderNumber: String,
+    // When the provider created the event (Razorpay created_at), if known.
+    occurredAt: Date,
+    lockedAt: Date,
+    nextAttemptAt: Date,
+    processedAt: Date,
     receivedAt: { type: Date, default: Date.now },
   },
   { timestamps: false }
 );
 webhookEventSchema.index({ provider: 1, eventId: 1 }, { unique: true });
+webhookEventSchema.index({ status: 1, nextAttemptAt: 1 });
+webhookEventSchema.index({ refs: 1 });
+webhookEventSchema.index({ provider: 1, receivedAt: -1 });
+webhookEventSchema.methods.toAdmin = function toAdmin({ withPayload = false } = {}) {
+  return {
+    id: String(this._id),
+    provider: this.provider,
+    eventId: this.eventId,
+    type: this.type ?? null,
+    status: this.status ?? "processed",
+    attempts: this.attempts ?? 0,
+    lastError: this.lastError ?? null,
+    note: this.note ?? null,
+    refs: this.refs ?? [],
+    order: this.order ? String(this.order) : null,
+    orderNumber: this.orderNumber ?? null,
+    occurredAt: this.occurredAt ?? null,
+    receivedAt: this.receivedAt,
+    processedAt: this.processedAt ?? null,
+    nextAttemptAt: this.status === "failed" ? this.nextAttemptAt ?? null : null,
+    ...(withPayload ? { payload: this.payload ?? null } : {}),
+  };
+};
 webhookEventSchema.index({ receivedAt: 1 }, { expireAfterSeconds: 90 * 24 * 3600 });
 
 // Gapless-enough sequences (GST invoice numbers per financial year).
@@ -253,4 +345,4 @@ const IdempotencyKey = mongoose.models.IdempotencyKey || mongoose.model("Idempot
 const WebhookEvent = mongoose.models.WebhookEvent || mongoose.model("WebhookEvent", webhookEventSchema);
 const Counter = mongoose.models.Counter || mongoose.model("Counter", counterSchema);
 
-module.exports = { Order, IdempotencyKey, WebhookEvent, Counter, ORDER_STATUSES, PAYMENT_METHODS, DELIVERY_METHODS, CUSTOMER_CANCELLABLE };
+module.exports = { Order, IdempotencyKey, WebhookEvent, Counter, WEBHOOK_STATUSES, DISPUTE_STATUSES, ORDER_STATUSES, SHIPPING_PARTNERS, PAYMENT_METHODS, DELIVERY_METHODS, CUSTOMER_CANCELLABLE };

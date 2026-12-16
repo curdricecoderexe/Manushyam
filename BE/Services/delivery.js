@@ -1,5 +1,7 @@
 const { PincodeRule, getDeliverySettings } = require("../Models/Delivery");
 const { shiprocketConfigured, checkServiceability } = require("./shiprocket");
+const { indiaPostEnabled, COURIER: INDIA_POST } = require("./indiaPost");
+const { getEnv } = require("../Config/runtime");
 const { logger } = require("../Utils/logger");
 
 const PIN_RE = /^[1-9][0-9]{5}$/;
@@ -29,6 +31,8 @@ async function quoteDelivery({ pincode, subtotal = 0, weightGrams = 500 }) {
       // Shiprocket being down shouldn't stop checkout; fall back to our own rules.
       logger.warn({ err: err.message, pincode }, "Serviceability check failed; using store rules");
     }
+    // India Post delivers to every PIN code, so it takes the ones Shiprocket's couriers don't reach.
+    if (courier && !courier.serviceable && indiaPostEnabled()) courier = { serviceable: true, codAvailable: getEnv().INDIAPOST_COD, etaDays: null, courier: INDIA_POST };
     if (courier && !courier.serviceable) return unavailable("Our courier partners don’t deliver to this PIN code yet.");
   }
 
@@ -36,7 +40,7 @@ async function quoteDelivery({ pincode, subtotal = 0, weightGrams = 500 }) {
   const free = settings.freeShippingThreshold > 0 ? subtotal >= settings.freeShippingThreshold : standardFee === 0;
   const eta = rule?.eta?.min ? rule.eta : (courier?.etaDays ?? settings.standard.eta);
   const methods = [{ id: "standard", label: "Standard delivery", fee: free ? 0 : standardFee, etaMinDays: eta.min, etaMaxDays: Math.max(eta.min, eta.max) }];
-  if (settings.express.enabled && (rule?.expressAvailable ?? true)) {
+  if (settings.express.enabled && courier?.courier !== INDIA_POST && (rule?.expressAvailable ?? true)) {
     methods.push({ id: "express", label: "Express delivery", fee: settings.express.fee, etaMinDays: settings.express.eta.min, etaMaxDays: settings.express.eta.max });
   }
 

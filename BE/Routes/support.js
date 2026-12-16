@@ -31,6 +31,8 @@ function supportRoutes() {
   router.post("/chat/:id/reopen", auth, write, byId, ctrl.reopenChat);
   router.post("/chat/:id/read", auth, write, byId, ctrl.readChat);
   router.post("/chat/:id/accept", ...staff, write, byId, ctrl.acceptChat);
+  router.get("/chat/:id/customer", ...staff, byId, ctrl.chatCustomer);
+  router.get("/chat/:id/customer/orders", ...staff, byId, validate({ query: schemas.customerOrdersQuery }), ctrl.chatCustomerOrders);
 
   return router;
 }

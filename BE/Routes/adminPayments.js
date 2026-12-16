@@ -1,0 +1,27 @@
+const express = require("express");
+const ctrl = require("../Controller/paymentsController");
+const { validate } = require("../Middleware/validate");
+const { requireAuth, requireRole } = require("../Middleware/auth");
+const { limiters } = require("../Middleware/rateLimit");
+const { schemas } = require("../Validators/payments");
+
+// Mounted at /api/admin. Payment settings, the webhook log and replays are admin-only; checking an
+// order with Razorpay (which only ever applies what Razorpay reports) is open to staff too.
+function adminPaymentRoutes() {
+  const router = express.Router();
+  const write = limiters.write();
+  const byId = validate({ params: schemas.idParam });
+  const staff = [requireAuth, requireRole("staff", "admin")];
+  const admin = [requireAuth, requireRole("admin")];
+
+  router.get("/payments/status", ...admin, ctrl.status);
+  router.get("/payments/webhooks", ...admin, validate({ query: schemas.webhookListQuery }), ctrl.listWebhooks);
+  router.get("/payments/webhooks/:id", ...admin, byId, ctrl.getWebhook);
+  router.post("/payments/webhooks/:id/replay", ...admin, write, byId, ctrl.replayWebhook);
+
+  router.get("/orders/:id/payments", ...admin, byId, ctrl.orderPayments);
+  router.post("/orders/:id/reconcile", ...staff, write, byId, ctrl.reconcile);
+  return router;
+}
+
+module.exports = { adminPaymentRoutes };

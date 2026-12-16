@@ -1,0 +1,122 @@
+const { Order, WebhookEvent } = require("../Models/Order");
+const orders = require("../Services/orders");
+const webhooks = require("../Services/webhooks");
+const { razorpayConfigured, razorpayMode, fetchOrderPayments } = require("../Services/razorpay");
+const { audit } = require("../Services/audit");
+const { getEnv } = require("../Config/runtime");
+const { AppError } = require("../Utils/AppError");
+
+const PAGE_SIZE = 30;
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Razorpay set-up and webhook health, for the admin payments page. Never returns secrets.
+async function status(req, res) {
+  const env = getEnv();
+  const health = await webhooks.webhookHealth();
+  res.json({
+    razorpay: {
+      configured: razorpayConfigured(env),
+      mode: razorpayMode(env),
+      keyId: env.RAZORPAY_KEY_ID ? `${env.RAZORPAY_KEY_ID.slice(0, 13)}…` : null,
+      accountLocked: Boolean(env.RAZORPAY_ACCOUNT_ID),
+      autoRefundOnCancel: env.RAZORPAY_AUTO_REFUND_ON_CANCEL !== false,
+      refundSpeed: env.RAZORPAY_REFUND_SPEED || "normal",
+      webhookPath: "/api/webhooks/razorpay",
+      events: Object.keys(webhooks.RAZORPAY_EVENTS),
+    },
+    webhooks: { ...health, maxAttempts: webhooks.MAX_ATTEMPTS },
+  });
+}
+
+async function listWebhooks(req, res) {
+  const { provider, status: st, type, q, page } = req.validatedQuery;
+  const filter = {};
+  if (provider) filter.provider = provider;
+  // Events recorded before the inbox existed have no status; they were processed.
+  if (st) filter.status = st === "processed" ? { $in: ["processed", null] } : st;
+  if (type) filter.type = type;
+  if (q) {
+    const term = q.toUpperCase().startsWith("MM") ? q.toUpperCase() : q;
+    filter.$or = [{ refs: q }, { eventId: q }, { orderNumber: term }, { orderNumber: new RegExp(`^${escapeRegex(term)}`) }];
+  }
+  const [list, total, types] = await Promise.all([
+    WebhookEvent.find(filter, { payload: 0 })
+      .sort({ receivedAt: -1 })
+      .skip((page - 1) * PAGE_SIZE)
+      .limit(PAGE_SIZE),
+    WebhookEvent.countDocuments(filter),
+    WebhookEvent.distinct("type", provider ? { provider } : {}),
+  ]);
+  res.json({ events: list.map((e) => e.toAdmin()), page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)), total, types: types.filter(Boolean).sort() });
+}
+
+async function loadEvent(id) {
+  const event = await WebhookEvent.findById(id);
+  if (!event) throw AppError.notFound("Webhook event not found");
+  return event;
+}
+
+async function getWebhook(req, res) {
+  res.json({ event: (await loadEvent(req.params.id)).toAdmin({ withPayload: true }) });
+}
+
+async function replayWebhook(req, res) {
+  const event = await loadEvent(req.params.id);
+  const replayed = await webhooks.replayEvent(event._id);
+  if (!replayed) {
+    const why = event.status === "ignored" ? "Ignored events have nothing to apply." : event.status === "processing" ? "This event is being processed right now." : "This event was already applied.";
+    throw new AppError(409, "NOT_REPLAYABLE", why);
+  }
+  audit(req, { action: "webhook.replay", resourceId: event._id, before: { status: event.status ?? "processed", attempts: event.attempts }, after: { status: replayed.status, attempts: replayed.attempts, ...(replayed.lastError ? { error: replayed.lastError } : {}) }, summary: `${event.provider} ${event.type ?? ""} ${event.eventId}`.trim() });
+  res.json({ event: replayed.toAdmin({ withPayload: true }) });
+}
+
+async function loadOrder(id) {
+  const order = await Order.findById(id);
+  if (!order) throw AppError.notFound("Order not found");
+  return order;
+}
+
+// Every payment attempt Razorpay has for this order, plus the webhooks we received about it.
+async function orderPayments(req, res) {
+  const order = await loadOrder(req.params.id);
+  if (order.paymentMethod !== "razorpay" || !order.payment?.razorpayOrderId) {
+    return res.json({ payments: [], events: [], available: false });
+  }
+  const refs = [order.payment.razorpayOrderId, order.payment.razorpayPaymentId, order.refund?.razorpayRefundId].filter(Boolean);
+  const [payments, events] = await Promise.all([
+    razorpayConfigured()
+      ? fetchOrderPayments(order.payment.razorpayOrderId).catch((err) => {
+          throw new AppError(502, "PAYMENT_PROVIDER_ERROR", `Couldn’t load payments from Razorpay: ${err.message}`);
+        })
+      : [],
+    WebhookEvent.find({ $or: [{ order: order._id }, { refs: { $in: refs } }] }, { payload: 0 }).sort({ receivedAt: -1 }).limit(50),
+  ]);
+  res.json({
+    available: razorpayConfigured(),
+    payments: payments.map((p) => ({
+      id: p.id,
+      status: p.status,
+      method: p.method ?? null,
+      amount: p.amount,
+      amountRefunded: p.amount_refunded ?? 0,
+      captured: Boolean(p.captured),
+      error: p.error_description ?? null,
+      createdAt: p.created_at ? new Date(p.created_at * 1000) : null,
+    })),
+    events: events.map((e) => e.toAdmin()),
+  });
+}
+
+// Asks Razorpay whether an unpaid online order was actually paid (a missed webhook) and applies it.
+async function reconcile(req, res) {
+  const order = await loadOrder(req.params.id);
+  if (order.paymentMethod !== "razorpay") throw new AppError(409, "NOT_PREPAID", "Only prepaid orders are paid through Razorpay.");
+  if (order.payment?.capturedAt) return res.json({ order: order.toAdmin(), result: "already_paid" });
+  if (!razorpayConfigured()) throw new AppError(503, "PAYMENTS_UNAVAILABLE", "Razorpay isn’t configured.");
+  const paid = await orders.reconcilePayment(order, { source: req.user.role === "admin" ? "admin" : "staff" });
+  if (paid) audit(req, { action: "order.reconcile", resourceId: order._id, before: { status: order.status }, after: { status: paid.status, paymentId: paid.payment?.razorpayPaymentId }, summary: order.orderNumber });
+  res.json({ order: (paid ?? (await Order.findById(order._id))).toAdmin(), result: paid ? "paid" : "unpaid" });
+}
+
+module.exports = { status, listWebhooks, getWebhook, replayWebhook, orderPayments, reconcile };

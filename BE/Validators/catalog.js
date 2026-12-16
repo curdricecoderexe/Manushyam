@@ -1,5 +1,6 @@
 const { z } = require("zod");
 const { AUDIENCES, PRODUCT_TYPES, CONCERNS, FREE_FROM, STATUSES } = require("../Models/Product");
+const { MANUAL_REASONS } = require("../Models/StockMovement");
 const { FAQ_TOPICS } = require("../Models/Content");
 const { SORTS } = require("../Services/search");
 
@@ -37,18 +38,49 @@ const csvEnum = (values) =>
     .pipe(z.array(z.enum(values)).max(values.length));
 
 const sku = z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{3,40}$/, "SKU: 3–40 letters, numbers or hyphens");
-const variant = z
-  .object({
-    sku,
-    label: text(80).min(1),
-    price: paise,
-    mrp: paise.optional(),
-    stock: z.number().int().min(0).max(1_000_000),
-    isDefault: z.boolean().optional(),
-    weightGrams: z.number().min(0).max(50_000).optional(),
-  })
-  .strict()
-  .refine((v) => v.mrp === undefined || v.mrp >= v.price, { message: "MRP can’t be below the price", path: ["mrp"] });
+
+// GS1 check digit: weights 3,1,3,1… from the right (excluding the check digit itself).
+function validGtin(code) {
+  if (!/^(\d{8}|\d{12}|\d{13}|\d{14})$/.test(code)) return false;
+  const digits = [...code].map(Number);
+  const check = digits.pop();
+  const sum = digits.reverse().reduce((s, d, i) => s + d * (i % 2 === 0 ? 3 : 1), 0);
+  return (10 - (sum % 10)) % 10 === check;
+}
+const barcode = z.string().trim().refine(validGtin, "Barcode: a valid EAN-8, UPC-A (12), EAN-13 or GTIN-14 number");
+const hsn = z.string().trim().regex(/^\d{4,8}$/, "HSN code: 4–8 digits");
+
+// On update, `stock` may be left out: the server keeps the current stock for existing SKUs (so a
+// form opened before a sale can't overwrite it) and starts new SKUs at 0. Stock moves go through
+// PATCH /products/:id/stock, which records them in the stock ledger.
+function variantSchema({ stockRequired }) {
+  const stock = z.number().int().min(0).max(1_000_000);
+  return z
+    .object({
+      sku,
+      label: text(80).min(1),
+      price: paise,
+      mrp: paise.optional(),
+      stock: stockRequired ? stock : stock.optional(),
+      isDefault: z.boolean().optional(),
+      weightGrams: z.number().min(0).max(50_000).optional(),
+      barcode: barcode.optional(),
+      lowStockThreshold: z.number().int().min(0).max(100_000).nullable().optional(),
+    })
+    .strict()
+    .refine((v) => v.mrp === undefined || v.mrp >= v.price, { message: "MRP can’t be below the price", path: ["mrp"] });
+}
+const variants = (schema) =>
+  z
+    .array(schema)
+    .min(1, "Add at least one variant")
+    .max(20)
+    .refine((vs) => new Set(vs.map((v) => v.sku)).size === vs.length, "SKUs must be unique")
+    .refine((vs) => vs.filter((v) => v.isDefault).length <= 1, "Only one default variant")
+    .refine((vs) => {
+      const codes = vs.map((v) => v.barcode).filter(Boolean);
+      return new Set(codes).size === codes.length;
+    }, "Barcodes must be unique");
 
 const productFields = {
   slug,
@@ -61,12 +93,8 @@ const productFields = {
   concerns: z.array(z.enum(CONCERNS)).max(CONCERNS.length).optional(),
   badges: z.array(text(24).min(1)).max(4).optional(),
   images: z.array(image).max(10).optional(),
-  variants: z
-    .array(variant)
-    .min(1, "Add at least one variant")
-    .max(20)
-    .refine((vs) => new Set(vs.map((v) => v.sku)).size === vs.length, "SKUs must be unique")
-    .refine((vs) => vs.filter((v) => v.isDefault).length <= 1, "Only one default variant"),
+  variants: variants(variantSchema({ stockRequired: true })),
+  hsn: hsn.optional(),
   benefits: z.array(text(120).min(1)).max(10).optional(),
   ingredients: z
     .object({ extracts: z.array(text(60)).max(20).optional(), oils: z.array(text(60)).max(20).optional(), support: z.array(text(60)).max(30).optional() })
@@ -162,13 +190,48 @@ const schemas = {
       limit: z.coerce.number().int().min(1).max(100).default(50),
     })
     .strict(),
+  // Live availability check from the product editor: ?slug=&skus=A,B&exclude=<id being edited>.
+  productCheckQuery: z
+    .object({
+      slug: z.string().trim().toLowerCase().max(80).optional(),
+      skus: z
+        .string()
+        .max(20 * 41)
+        .transform((s) => [...new Set(s.split(",").map((v) => v.trim().toUpperCase()).filter(Boolean))])
+        .pipe(z.array(z.string().regex(/^[A-Z0-9-]{1,40}$/, "Invalid SKU")).max(20))
+        .optional(),
+      barcodes: z
+        .string()
+        .max(20 * 15)
+        .transform((s) => [...new Set(s.split(",").map((v) => v.trim()).filter(Boolean))])
+        .pipe(z.array(z.string().regex(/^\d{8,14}$/, "Invalid barcode")).max(20))
+        .optional(),
+      exclude: objectId.optional(),
+    })
+    .strict(),
   productCreate: z.object(productFields).strict(),
   productUpdate: z
-    .object(productFields)
+    .object({ ...productFields, variants: variants(variantSchema({ stockRequired: false })), hsn: hsn.nullable() })
     .partial()
     .strict()
     .refine((b) => Object.keys(b).length > 0, "Nothing to update"),
-  stockUpdate: z.object({ sku, stock: z.number().int().min(0).max(1_000_000) }).strict(),
+  // Either an absolute count (stock-take) or a signed change; the reason goes in the stock ledger.
+  stockUpdate: z
+    .object({
+      sku,
+      stock: z.number().int().min(0).max(1_000_000).optional(),
+      delta: z.number().int().min(-1_000_000).max(1_000_000).optional(),
+      reason: z.enum(MANUAL_REASONS).default("correction"),
+      note: text(300).optional(),
+    })
+    .strict()
+    .refine((b) => (b.stock === undefined) !== (b.delta === undefined), { message: "Send either stock or delta", path: ["delta"] }),
+  movementsQuery: z
+    .object({
+      sku: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{1,40}$/).optional(),
+      page: z.coerce.number().int().min(1).max(500).default(1),
+    })
+    .strict(),
   heroSlide,
   heroSlideUpdate: heroSlide.partial().strict(),
   faq,
@@ -178,4 +241,4 @@ const schemas = {
   settings,
 };
 
-module.exports = { schemas };
+module.exports = { schemas, validGtin };

@@ -37,6 +37,11 @@ function layout({ heading, bodyHtml }) {
 </table></td></tr></table></body></html>`;
 }
 
+// Checks the SMTP login without sending anything (used by `npm run mail:test`).
+function verifyTransport() {
+  return getTransport().verify();
+}
+
 async function sendMail({ to, subject, heading, bodyHtml, text, meta, attachments, replyTo, headers }) {
   const env = getEnv();
   const message = { from: env.MAIL_FROM, to, subject, text, html: layout({ heading, bodyHtml }), ...(attachments ? { attachments } : {}), ...(replyTo ? { replyTo } : {}), ...(headers ? { headers } : {}) };
@@ -86,8 +91,8 @@ function sendPasswordChangedEmail({ to }) {
     to,
     subject: "Your ManushyaM password was changed",
     heading: "Password changed",
-    bodyHtml: `<p style="margin:0">Your password was just changed and all other sessions were signed out. If this wasn’t you, contact care@manushyam.com immediately.</p>`,
-    text: "Your ManushyaM password was changed. If this wasn't you, contact care@manushyam.com.",
+    bodyHtml: `<p style="margin:0">Your password was just changed and all other sessions were signed out. If this wasn’t you, contact ${escapeHtml(getEnv().SUPPORT_EMAIL)} immediately.</p>`,
+    text: `Your ManushyaM password was changed. If this wasn't you, contact ${getEnv().SUPPORT_EMAIL}.`,
     meta: { purpose: "password-changed" },
   });
 }
@@ -100,10 +105,10 @@ function sendAccountDeletedEmail({ to, anonymizedOrders }) {
     to,
     subject: "Your ManushyaM account has been deleted",
     heading: "Account deleted",
-    bodyHtml: `<p style="margin:0 0 16px">As you asked, your ManushyaM account and the personal data linked to it have been deleted.</p>${kept}<p style="margin:0;color:#7A6C60">This is the last email you will get from us about this account. If you didn’t ask for this, contact care@manushyam.com.</p>`,
+    bodyHtml: `<p style="margin:0 0 16px">As you asked, your ManushyaM account and the personal data linked to it have been deleted.</p>${kept}<p style="margin:0;color:#7A6C60">This is the last email you will get from us about this account. If you didn’t ask for this, contact ${escapeHtml(getEnv().SUPPORT_EMAIL)}.</p>`,
     text: `Your ManushyaM account and the personal data linked to it have been deleted.${anonymizedOrders ? ` GST invoices for ${anonymizedOrders} past order(s) are kept without your personal details.` : ""}`,
     meta: { purpose: "account-deleted" },
   });
 }
 
-module.exports = { sendMail, sendOtpEmail, sendAccountExistsEmail, sendPasswordChangedEmail, sendAccountDeletedEmail, outbox, escapeHtml };
+module.exports = { sendMail, verifyTransport, sendOtpEmail, sendAccountExistsEmail, sendPasswordChangedEmail, sendAccountDeletedEmail, outbox, escapeHtml };

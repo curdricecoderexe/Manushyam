@@ -82,7 +82,7 @@ describe("staff dashboard", () => {
   });
 
   it("classifies stock levels", () => {
-    expect([0, 1, 5, 6, 20, 21].map(levelOf)).toEqual(["out", "critical", "critical", "low", "low", "healthy"]);
+    expect([0, 1, 5, 6, 20, 21].map((s) => levelOf(s))).toEqual(["out", "critical", "critical", "low", "low", "healthy"]);
   });
 });
 

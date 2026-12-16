@@ -80,7 +80,7 @@ async function manifest(req, res) {
   if (!shiprocketConfigured()) throw new AppError(503, "SHIPPING_UNAVAILABLE", "Shiprocket isn’t configured.");
   const order = await Order.findById(req.params.id);
   if (!order) throw AppError.notFound("Order not found");
-  if (!order.shipment?.awb) throw new AppError(409, "NOT_BOOKED", "Book the courier before printing the manifest.");
+  if (!order.shipment?.awb || order.shipment.partner === "india_post") throw new AppError(409, "NOT_BOOKED", "Book the courier before printing the manifest.");
   const url = await generateManifest({ shipmentId: order.shipment.shipmentId, shiprocketOrderId: order.shipment.shiprocketOrderId });
   if (!url) throw new AppError(502, "SHIPPING_PROVIDER_ERROR", "Shiprocket didn’t return a manifest yet. Try again in a minute.");
   const updated = await Order.findByIdAndUpdate(order._id, { $set: { "shipment.manifestUrl": url } }, { new: true });

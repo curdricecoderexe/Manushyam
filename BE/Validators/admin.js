@@ -1,6 +1,7 @@
 const { z } = require("zod");
 const { ROLES } = require("../Models/User");
 const { APPEARANCE_SLOTS } = require("../Models/Content");
+const { ORDER_STATUSES } = require("../Models/Order");
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, "Invalid id");
 const page = z.coerce.number().int().min(1).max(1000).default(1);
@@ -16,11 +17,12 @@ const schemas = {
     .object({
       q: z.string().trim().max(80).optional(),
       role: z.enum(ROLES).optional(),
-      status: z.enum(["active", "inactive", "deleted"]).optional(),
+      status: z.enum(["active", "inactive", "blocked", "deleted"]).optional(),
       page,
       limit: z.coerce.number().int().min(1).max(100).default(25),
     })
     .strict(),
+  userOrdersQuery: z.object({ page, status: z.enum(ORDER_STATUSES).optional() }).strict(),
   userCreate: z
     .object({
       name: z.string().trim().min(2).max(80),
@@ -38,6 +40,12 @@ const schemas = {
     })
     .strict()
     .refine((b) => Object.keys(b).length > 0, "Nothing to update"),
+  userBlock: z
+    .object({
+      reason: z.string().trim().min(3, "Give a short reason").max(300),
+      blockIps: z.boolean().default(false),
+    })
+    .strict(),
   userDeleteQuery: z.object({ mode: z.enum(["soft", "hard"]).default("soft") }).strict(),
 
   // --- appearance ---

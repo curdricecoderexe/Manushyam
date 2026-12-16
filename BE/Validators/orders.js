@@ -12,6 +12,12 @@ const orderNumber = z
   .regex(/^MM\d{6}-[A-Z0-9]{5}$/, "Enter your order number, e.g. MM261004-7KQ2X");
 const note = z.string().trim().max(300).optional();
 const eta = z.object({ min: z.number().int().min(0).max(30), max: z.number().int().min(0).max(30) }).strict().refine((e) => e.max >= e.min, { message: "Max days must be at least min days" });
+// Spaces and lower case from a typed or scanned India Post barcode are fine; the check digit is verified later.
+const articleNumber = z
+  .string()
+  .max(30)
+  .transform((v) => v.replace(/\s+/g, "").toUpperCase())
+  .pipe(z.string().regex(/^[A-Z]{2}\d{9}IN$/, "13 characters, e.g. EK123456785IN"));
 const page = z.coerce.number().int().min(1).max(500).default(1);
 
 const cm = z.number().min(0.5, "At least 0.5 cm").max(300, "At most 300 cm");
@@ -98,9 +104,47 @@ const schemas = {
         .optional(),
       // Box to ship in when packing (Admin → Box sizes); empty = the suggested box.
       boxId: objectId.optional(),
+      // Who ships it, chosen when packing. "manual" = no automatic booking. Empty = the order's default.
+      partner: z.enum(["shiprocket", "india_post", "manual"]).optional(),
+      articleNumber: articleNumber.optional(),
     })
     .strict(),
+  indiaPostBook: z.object({ boxId: objectId.optional(), articleNumber: articleNumber.optional() }).strict(),
+  indiaPostRate: z.object({ boxId: objectId.optional() }).strict(),
   bookShipment: z.object({ boxId: objectId.optional() }).strict(),
+  // --- Shiprocket actions from the order panel ---
+  srPush: z.object({ boxId: objectId.optional() }).strict(),
+  srAwb: z.object({ courierId: z.string().trim().regex(/^\d{1,8}$/, "Pick a courier").optional() }).strict(),
+  srPickup: z
+    .object({
+      date: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
+        .refine((d) => {
+          const day = new Date(`${d}T00:00:00+05:30`).getTime();
+          const today = new Date(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) + "T00:00:00+05:30").getTime();
+          return day >= today && day <= today + 7 * 86400000;
+        }, "Pick a day in the next week")
+        .optional(),
+    })
+    .strict(),
+  srNdr: z
+    .object({
+      action: z.enum(["re-attempt", "return"]),
+      comments: z.string().trim().max(200).optional(),
+      phone: z.string().trim().regex(/^[6-9]\d{9}$/, "Enter a 10-digit mobile number").optional(),
+      address: z.string().trim().max(200).optional(),
+    })
+    .strict(),
+  srReturn: z
+    .object({
+      reason: z.string().trim().min(3, "Give a reason").max(300),
+      items: z
+        .array(z.object({ sku: z.string().trim().toUpperCase().max(40), qty: z.number().int().min(1).max(100) }).strict())
+        .max(20)
+        .optional(),
+    })
+    .strict(),
   boxSize: boxSchema(),
   boxSizeUpdate: boxSchema().partial(),
   refund: z

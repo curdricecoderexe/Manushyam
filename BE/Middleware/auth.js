@@ -38,11 +38,13 @@ function optionalAuth(req, res, next) {
 }
 
 function requireRole(...roles) {
-  return (req, res, next) => {
+  const middleware = (req, res, next) => {
     if (!req.user) return next(AppError.unauthorized());
     if (!roles.includes(req.user.role)) return next(AppError.forbidden());
     return next();
   };
+  middleware.roles = roles; // read by Scripts/openapi.js
+  return middleware;
 }
 
 // CSRF defence for routes authenticated by the refresh cookie: the request must come from our own site.

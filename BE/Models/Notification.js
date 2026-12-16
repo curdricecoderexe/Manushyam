@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 
-const NOTIFICATION_TYPES = ["order", "payment", "refund", "chat", "review", "system"];
+const NOTIFICATION_TYPES = ["order", "payment", "refund", "chat", "review", "system", "security"];
 
 // An in-app notification for one user (the bell). Old ones expire after 90 days.
 const notificationSchema = new mongoose.Schema(

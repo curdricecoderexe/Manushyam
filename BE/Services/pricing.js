@@ -54,6 +54,7 @@ async function priceCart({ items, couponCode, userId }) {
       lowStock: variant.stock > 0 && variant.stock <= LOW_STOCK ? variant.stock : null,
       lineTotal: variant.stock > 0 ? variant.price * finalQty : 0,
       weightGrams: variant.weightGrams ?? null,
+      hsn: product.hsn ?? null,
     });
   }
 

@@ -248,3 +248,25 @@ describe("image uploads", () => {
     expect(init.body.get("api_secret")).toBeNull();
   });
 });
+
+describe("live availability check", () => {
+  it("reports taken slugs and SKUs, ignoring the product being edited", async () => {
+    const staff = bearer((await registerAs(app, "staff")).accessToken);
+    const created = await request(app).post("/api/admin/products").set(staff).send(newProduct());
+    expect(created.status).toBe(201);
+    const id = created.body.product.id;
+
+    const res = await request(app).get("/api/admin/products/check?slug=bhringaraj-oil&skus=mm-bhr-100,MM-NEW-1").set(staff);
+    expect(res.status).toBe(200);
+    expect(res.body.slug).toMatchObject({ available: false, product: "Bhringaraj Hair Oil" });
+    expect(res.body.skus).toEqual({ "MM-BHR-100": { available: false, product: "Bhringaraj Hair Oil" }, "MM-NEW-1": { available: true } });
+
+    const own = await request(app).get(`/api/admin/products/check?slug=bhringaraj-oil&skus=MM-BHR-100&exclude=${id}`).set(staff);
+    expect(own.body.slug.available).toBe(true);
+    expect(own.body.skus["MM-BHR-100"].available).toBe(true);
+
+    expect((await request(app).get("/api/admin/products/check?slug=x&extra=1").set(staff)).status).toBe(400);
+    const customer = await registerUser(app);
+    expect((await request(app).get("/api/admin/products/check?slug=x").set(bearer(customer.accessToken))).status).toBe(403);
+  });
+});

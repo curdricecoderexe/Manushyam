@@ -301,3 +301,63 @@ describe("chat over Socket.IO", () => {
     expect(await ChatMessage.countDocuments({ chat: id })).toBe(0);
   });
 });
+
+describe("customer details on the support desk", () => {
+  const { Order } = require("../Models/Order.js");
+  const { seedCatalog } = require("../Services/seed.js");
+
+  async function setup() {
+    await seedCatalog();
+    const { Product } = require("../Models/Product.js");
+    const product = await Product.findOne({ "variants.sku": "MM-MEN-THERAPY" });
+    const customer = await registerUser(app);
+    const c = bearer(customer.accessToken);
+    await request(app).post("/api/addresses").set(c).send({ fullName: "Ananya Sharma", phone: "9876543210", line1: "12 MG Road", city: "Bengaluru", state: "Karnataka", pincode: "560001" });
+    await request(app).put("/api/cart/items").set(c).send({ sku: "MM-MEN-THERAPY", qty: 2 });
+    await Order.create(
+      Array.from({ length: 23 }, (_, i) => ({ user: customer.user.id, orderNumber: `MM261201-SUP${String(i).padStart(2, "0")}`, paymentMethod: "cod", status: i === 0 ? "delivered" : "cod_confirmed", amounts: { subtotal: 49900, discount: 0, shipping: 0, codFee: 0, total: 49900 }, items: [{ product: product._id, slug: product.slug, sku: "MM-MEN-THERAPY", name: "Men Anti-Hairfall Therapy", qty: 1, price: 49900, lineTotal: 49900 }], address: { city: "Bengaluru", pincode: "560001", fullName: "Ananya Sharma" }, email: customer.email, createdAt: new Date(Date.now() - i * 60000) }))
+    );
+    const opened = await request(app).post("/api/chat").set(c).send({ message: "Where is my order?" });
+    return { customer, c, chatId: opened.body.chat.id };
+  }
+
+  it("shows the agent the customer's profile, cart, addresses and every order (paged)", async () => {
+    const { customer, chatId } = await setup();
+    const agent = bearer((await registerAs(app, "staff")).accessToken);
+    // Waiting in the queue: any agent may look before accepting.
+    const res = await request(app).get(`/api/chat/${chatId}/customer`).set(agent);
+    expect(res.status).toBe(200);
+    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(res.body.customer).toMatchObject({ id: customer.user.id, email: customer.email, status: "active" });
+    expect(res.body.stats.orders).toBe(23);
+    expect(res.body.orders).toMatchObject({ total: 23, page: 1, pages: 2 });
+    expect(res.body.orders.orders).toHaveLength(20);
+    expect(res.body.cart.lines).toEqual([expect.objectContaining({ sku: "MM-MEN-THERAPY", qty: 2 })]);
+    expect(res.body.addresses).toEqual([expect.objectContaining({ city: "Bengaluru", pincode: "560001" })]);
+    // No security data on the desk.
+    expect(res.body).not.toHaveProperty("security");
+    expect(JSON.stringify(res.body)).not.toMatch(/passwordHash|tokenVersion|failedLoginCount/);
+
+    const more = await request(app).get(`/api/chat/${chatId}/customer/orders?page=2`).set(agent);
+    expect(more.body.orders).toHaveLength(3);
+    const delivered = await request(app).get(`/api/chat/${chatId}/customer/orders?status=delivered`).set(agent);
+    expect(delivered.body.total).toBe(1);
+  });
+
+  it("is limited to people who may open the chat", async () => {
+    const { c, chatId } = await setup();
+    const mine = bearer((await registerAs(app, "staff")).accessToken);
+    const other = bearer((await registerAs(app, "staff")).accessToken);
+    const admin = bearer((await registerAs(app, "admin")).accessToken);
+    expect((await request(app).post(`/api/chat/${chatId}/accept`).set(mine)).status).toBe(200);
+
+    expect((await request(app).get(`/api/chat/${chatId}/customer`).set(mine)).status).toBe(200);
+    expect((await request(app).get(`/api/chat/${chatId}/customer`).set(admin)).status).toBe(200);
+    // Another agent once it's assigned, and the customer themselves: no.
+    expect((await request(app).get(`/api/chat/${chatId}/customer`).set(other)).status).toBe(404);
+    expect((await request(app).get(`/api/chat/${chatId}/customer/orders`).set(other)).status).toBe(404);
+    expect((await request(app).get(`/api/chat/${chatId}/customer`).set(c)).status).toBe(403);
+    expect((await request(app).get(`/api/chat/${chatId}/customer`)).status).toBe(401);
+    expect((await request(app).get(`/api/chat/${chatId}/customer/orders?page=0`).set(mine)).status).toBe(400);
+  });
+});

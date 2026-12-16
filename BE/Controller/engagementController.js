@@ -27,7 +27,8 @@ async function productReviews(req, res) {
       .skip((page - 1) * REVIEW_PAGE)
       .limit(REVIEW_PAGE),
   ]);
-  publicCache(res);
+  // Revalidated every time (cheap 304 via ETag) so a customer sees their own review straight away.
+  res.set("Cache-Control", "public, no-cache");
   res.json({ summary, reviews: list.map((r) => r.toPublic()), page, pages: Math.max(1, Math.ceil(summary.count / REVIEW_PAGE)) });
 }
 

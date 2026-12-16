@@ -1,6 +1,8 @@
 const express = require("express");
 const ctrl = require("../Controller/adminOrderController");
 const shipping = require("../Controller/shippingController");
+const sr = require("../Controller/shiprocketController");
+const indiaPost = require("../Controller/indiaPostController");
 const { dashboard } = require("../Controller/dashboardController");
 const { validate } = require("../Middleware/validate");
 const { requireAuth, requireRole } = require("../Middleware/auth");
@@ -24,6 +26,30 @@ function adminOrderRoutes() {
   router.post("/orders/:id/shipment", ...staff, write, byId, validate({ body: schemas.bookShipment }), ctrl.retryShipment);
   router.get("/orders/:id/packaging", ...staff, byId, shipping.orderPackaging);
   router.post("/orders/:id/manifest", ...staff, write, byId, shipping.manifest);
+  // Shiprocket: push, update, couriers & rates, AWB, pickup, label, invoice, tracking, cancel, NDR, returns.
+  router.get("/shiprocket/pickup-locations", ...staff, sr.pickupLocations);
+  router.post("/orders/:id/shiprocket/push", ...staff, write, byId, validate({ body: schemas.srPush }), sr.push);
+  router.post("/orders/:id/shiprocket/update", ...staff, write, byId, validate({ body: schemas.srPush }), sr.update);
+  router.get("/orders/:id/shiprocket/couriers", ...staff, byId, sr.couriers);
+  router.post("/orders/:id/shiprocket/awb", ...staff, write, byId, validate({ body: schemas.srAwb }), sr.assignAwb);
+  router.post("/orders/:id/shiprocket/awb/cancel", ...staff, write, byId, sr.cancelAwb);
+  router.post("/orders/:id/shiprocket/pickup", ...staff, write, byId, validate({ body: schemas.srPickup }), sr.pickup);
+  router.post("/orders/:id/shiprocket/label", ...staff, write, byId, sr.label);
+  router.post("/orders/:id/shiprocket/invoice", ...staff, write, byId, sr.invoice);
+  router.post("/orders/:id/shiprocket/track", ...staff, write, byId, sr.track);
+  router.post("/orders/:id/shiprocket/cancel", ...staff, write, byId, sr.cancel);
+  router.post("/orders/:id/shiprocket/ndr", ...staff, write, byId, validate({ body: schemas.srNdr }), sr.ndr);
+  router.post("/orders/:id/shiprocket/return", ...admin, write, byId, validate({ body: schemas.srReturn }), sr.createReturn);
+  router.post("/orders/:id/shiprocket/return/awb", ...admin, write, byId, validate({ body: schemas.srAwb }), sr.returnAwb);
+  router.post("/orders/:id/shiprocket/return/track", ...staff, write, byId, sr.returnTrack);
+  router.post("/orders/:id/shiprocket/return/cancel", ...admin, write, byId, sr.returnCancel);
+
+  // India Post: book (or re-send the booking), cancel before handover, label, tracking, postage.
+  router.post("/orders/:id/indiapost/book", ...staff, write, byId, validate({ body: schemas.indiaPostBook }), indiaPost.book);
+  router.post("/orders/:id/indiapost/cancel", ...staff, write, byId, indiaPost.cancel);
+  router.get("/orders/:id/indiapost/label", ...staff, byId, indiaPost.label);
+  router.post("/orders/:id/indiapost/track", ...staff, write, byId, indiaPost.track);
+  router.get("/orders/:id/indiapost/rate", ...staff, byId, validate({ query: schemas.indiaPostRate }), indiaPost.rate);
 
   // Box sizes: everyone packing can see them; only admins change them.
   router.get("/boxes", ...staff, shipping.listBoxes);

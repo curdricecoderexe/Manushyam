@@ -200,6 +200,21 @@ describe("server cart", () => {
     expect((await Cart.findOne({ user: user.id })).items.map((i) => i.sku)).toEqual([MEN, COMBO]);
   });
 
+  it("applies a guest cart with a mergeId only once, even when the merge is repeated or concurrent", async () => {
+    const { accessToken, user } = await registerUser(app);
+    const auth = bearer(accessToken);
+    const body = { items: [{ sku: MEN, qty: 2 }], mergeId: "guest-merge-0001" };
+    const [a, b] = await Promise.all([request(app).post("/api/cart/merge").set(auth).send(body), request(app).post("/api/cart/merge").set(auth).send(body)]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    const again = await request(app).post("/api/cart/merge").set(auth).send(body);
+    expect(again.body.cart.lines.map((l) => [l.sku, l.qty])).toEqual([[MEN, 2]]);
+    expect((await Cart.findOne({ user: user.id })).items[0].qty).toBe(2);
+    // A different guest cart later still adds up.
+    const next = await request(app).post("/api/cart/merge").set(auth).send({ items: [{ sku: MEN, qty: 1 }], mergeId: "guest-merge-0002" });
+    expect(next.body.cart.lines[0].qty).toBe(3);
+    expect((await request(app).post("/api/cart/merge").set(auth).send({ items: [{ sku: MEN, qty: 1 }], mergeId: "bad id!" })).status).toBe(400);
+  });
+
   it("saves stock adjustments back to the stored cart", async () => {
     const { accessToken, user } = await registerUser(app);
     await request(app).put("/api/cart/items").set(bearer(accessToken)).send({ sku: MEN, qty: 5 });

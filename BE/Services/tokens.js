@@ -38,21 +38,40 @@ async function issueRefreshToken(user, { familyId, req }) {
   return token;
 }
 
-// Rotates a refresh token. Reuse of an already-rotated token revokes the whole session family.
+// A browser that reloads or navigates while a refresh is in flight never receives the rotated cookie
+// and presents the old one again. Within this window, from the same IP and browser, that is not
+// treated as theft: the family gets another token instead of being revoked.
+const REUSE_GRACE_MS = 30 * 1000;
+
+function withinReuseGrace(doc, req) {
+  if (!doc.rotatedAt || doc.revokedAt || Date.now() - doc.rotatedAt.getTime() > REUSE_GRACE_MS) return false;
+  const ua = req?.get?.("user-agent")?.slice(0, 300) || "";
+  return Boolean(req?.ip) && doc.ip === req.ip && (doc.userAgent || "") === ua;
+}
+
+// Rotates a refresh token. Reuse of an already-rotated token revokes the whole session family
+// (except a same-browser retry within REUSE_GRACE_MS).
 async function rotateRefreshToken(token, req) {
   if (!token) throw AppError.unauthorized("Session expired. Please sign in again.");
   const doc = await RefreshToken.findOne({ tokenHash: hashToken(token) });
   if (!doc || doc.expiresAt < new Date()) throw AppError.unauthorized("Session expired. Please sign in again.");
 
+  if (withinReuseGrace(doc, req)) return doc;
   if (doc.rotatedAt || doc.revokedAt) {
     await RefreshToken.updateMany({ familyId: doc.familyId, revokedAt: { $exists: false } }, { $set: { revokedAt: new Date() } });
     req?.log?.warn({ userId: doc.user.toString(), familyId: doc.familyId }, "Refresh token reuse detected — session revoked");
+    require("./security").recordEvent(req, { type: "auth.token_reuse", severity: "critical", user: doc.user, details: { familyId: doc.familyId } });
     throw AppError.unauthorized("Session expired. Please sign in again.");
   }
 
   // Atomic claim so two concurrent refreshes can't both succeed with the same token.
   const claimed = await RefreshToken.findOneAndUpdate({ _id: doc._id, rotatedAt: { $exists: false } }, { $set: { rotatedAt: new Date() } });
-  if (!claimed) throw AppError.unauthorized("Session expired. Please sign in again.");
+  if (!claimed) {
+    // Lost a race with a concurrent refresh from the same browser (two tabs loading at once).
+    const now = await RefreshToken.findById(doc._id);
+    if (now && withinReuseGrace(now, req)) return now;
+    throw AppError.unauthorized("Session expired. Please sign in again.");
+  }
   return doc;
 }
 
@@ -78,6 +97,7 @@ function refreshCookieOptions() {
 }
 
 module.exports = {
+  REUSE_GRACE_MS,
   signAccessToken,
   verifyAccessToken,
   issueRefreshToken,
