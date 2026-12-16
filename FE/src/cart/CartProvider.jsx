@@ -36,6 +36,29 @@ function writeLocal(items, coupon) {
   }
 }
 
+// One id per guest cart, kept until the merge succeeds: the server applies each id once, so a reload
+// or a second tab during sign-in can't add the same guest cart twice.
+const MERGE_ID_KEY = "mm_cart_merge";
+function guestMergeId() {
+  try {
+    let id = localStorage.getItem(MERGE_ID_KEY);
+    if (!id) {
+      id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+      localStorage.setItem(MERGE_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return undefined;
+  }
+}
+function forgetGuestMergeId() {
+  try {
+    localStorage.removeItem(MERGE_ID_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 const sameItems = (a, b) => a.length === b.length && a.every((x, i) => x.sku === b[i].sku && x.qty === b[i].qty);
 
 export function CartProvider({ children }) {
@@ -100,11 +123,13 @@ export function CartProvider({ children }) {
       merged.current = true;
       const items = readLocal();
       const couponCode = readLocalCoupon();
-      const request = items.length ? () => api("/api/cart/merge", { method: "POST", body: { items, ...(couponCode ? { couponCode } : {}) } }) : () => api("/api/cart");
+      const mergeId = items.length ? guestMergeId() : null;
+      const request = items.length ? () => api("/api/cart/merge", { method: "POST", body: { items, mergeId, ...(couponCode ? { couponCode } : {}) } }) : () => api("/api/cart");
       run(request, setAccountCart)
         .then(() => {
           setLocalItems([]);
           setLocalCoupon("");
+          forgetGuestMergeId();
         })
         .catch((err) => setLoadError(err));
     }

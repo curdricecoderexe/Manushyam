@@ -230,8 +230,8 @@ describe("inventory", () => {
     await user.type(within(form).getByLabelText(/^SKU/), "mm-neem-oil");
     await user.type(within(form).getByLabelText(/^Label/), "Hair oil 100 ml");
     await user.type(within(form).getByLabelText(/^Price ₹/), "349");
-    await user.clear(within(form).getByLabelText(/^Stock/));
-    await user.type(within(form).getByLabelText(/^Stock/), "60");
+    await user.clear(within(form).getByLabelText(/^Opening stock/));
+    await user.type(within(form).getByLabelText(/^Opening stock/), "60");
     await user.type(within(form).getByLabelText("Benefits"), "Soothes the scalp{Enter}Reduces flaking");
     await user.click(within(form).getByLabelText("Hair fall"));
     await user.click(within(form).getByRole("button", { name: "Create product" }));
@@ -252,6 +252,53 @@ describe("inventory", () => {
     await user.type(within(form).getByLabelText(/URL slug/), "neem-scalp-oil-2");
     await user.click(within(form).getByRole("button", { name: "Create product" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/admin/products/p9"));
+  });
+});
+
+describe("packing with India Post", () => {
+  const packaging = { boxes: [], suggested: { box: { name: "Standard", lengthCm: 20, breadthCm: 15, heightCm: 10 }, units: 2, weightGrams: 580, fits: true }, usingFallback: true };
+  const indiaPost = { enabled: true, api: false, series: false, cod: true, service: "Speed Post" };
+  const setup = (opts = {}, ip = indiaPost) => {
+    const { handlers, state } = ordersApi(staff, opts);
+    handlers["GET /api/admin/orders/o1"] = () => [200, { order: state.order, shiprocket: Boolean(opts.shiprocket), indiaPost: ip }];
+    handlers["GET /api/admin/orders/o1/packaging"] = () => [200, { packaging, booked: false }];
+    return { fake: installFakeApi(handlers), state, handlers };
+  };
+
+  it("lets staff choose it, scan the article number and pack", async () => {
+    const { fake } = setup({ shiprocket: true });
+    const user = userEvent.setup();
+    renderRoute("/admin/orders?q=MM261004-7KQ2X");
+    const panel = await screen.findByRole("dialog", { name: "Order MM261004-7KQ2X" });
+    await user.selectOptions(await within(panel).findByLabelText("Ship with"), "india_post");
+    expect(within(panel).queryByRole("region", { name: "Shiprocket" })).not.toBeInTheDocument();
+    await user.type(within(panel).getByLabelText("Article number"), "EK473124829IN");
+    await user.click(within(panel).getByRole("button", { name: "Pack & book courier" }));
+    await waitFor(() => expect(fake.calls.filter((c) => c.method === "POST" && c.path === "/api/admin/orders/o1/status").at(-1)?.body).toEqual({ status: "packed", partner: "india_post", articleNumber: "EK473124829IN" }));
+  });
+
+  it("pre-selects it when checkout quoted India Post, and packs by hand otherwise", async () => {
+    setup({ order: adminOrder({ delivery: { method: "standard", courier: "India Post" } }) });
+    renderRoute("/admin/orders?q=MM261004-7KQ2X");
+    const panel = await screen.findByRole("dialog", { name: "Order MM261004-7KQ2X" });
+    expect(await within(panel).findByLabelText("Ship with")).toHaveValue("india_post");
+    await userEvent.setup().selectOptions(within(panel).getByLabelText("Ship with"), "manual");
+    expect(within(panel).getByRole("button", { name: "Mark as packed" })).toBeInTheDocument();
+  });
+
+  it("shows a booked parcel with its label, and refreshes tracking for contract customers", async () => {
+    const shipment = { partner: "india_post", awb: "EK473124829IN", courier: "India Post", weightGrams: 580, bookedAt: "2026-12-16T10:00:00Z", manifestedAt: "2026-12-16T10:00:00Z", events: [] };
+    const { handlers, fake } = setup({ order: adminOrder({ status: "shipped", shipment }) }, { ...indiaPost, api: true });
+    handlers["POST /api/admin/orders/o1/indiapost/track"] = () => [200, { order: adminOrder({ status: "shipped", shipment }), found: false }];
+    fake.set("POST /api/admin/orders/o1/indiapost/track", handlers["POST /api/admin/orders/o1/indiapost/track"]);
+    const user = userEvent.setup();
+    renderRoute("/admin/orders?q=MM261004-7KQ2X");
+    const panel = within(await screen.findByRole("region", { name: "India Post" }));
+    expect(panel.getByText("EK473124829IN")).toBeInTheDocument();
+    expect(panel.getByRole("button", { name: "Download label" })).toBeInTheDocument();
+    expect(panel.queryByRole("button", { name: "Cancel booking" })).not.toBeInTheDocument();
+    await user.click(panel.getByRole("button", { name: "Refresh tracking" }));
+    expect(await panel.findByText(/no new event/)).toBeInTheDocument();
   });
 });
 
@@ -284,9 +331,11 @@ describe("packing with Shiprocket", () => {
     const user = userEvent.setup();
     renderRoute("/admin/orders?q=MM261004-7KQ2X");
     const panel = await screen.findByRole("dialog", { name: "Order MM261004-7KQ2X" });
-    expect(await within(panel).findByText(/Small · 18 × 12 × 8 cm · 0.58 kg/)).toBeInTheDocument();
-    expect(within(panel).getByRole("status")).toHaveTextContent(/Delivery attempt failed.*NDR/);
-    await user.click(within(panel).getByRole("button", { name: /Try again/ }));
+    expect(await within(panel).findByText("Small · 18 × 12 × 8 cm")).toBeInTheDocument();
+    expect(within(panel).getByText("0.58 kg")).toBeInTheDocument();
+    expect(within(panel).getByRole("status")).toHaveTextContent(/Delivery attempt failed.*tell the courier/);
+    expect(within(panel).getByRole("button", { name: /Delivery problem \(NDR\)/ })).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: /Retry booking/ }));
     await waitFor(() => expect(fake.calls.some((c) => c.method === "POST" && c.path === "/api/admin/orders/o1/shipment")).toBe(true));
     await waitFor(() => expect(within(panel).queryByText(/Pickup not scheduled/)).not.toBeInTheDocument());
   });

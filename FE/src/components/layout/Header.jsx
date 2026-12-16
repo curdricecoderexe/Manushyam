@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { Search, User, Heart, ShoppingBag, ChevronDown, Menu, X } from "lucide-react";
-import logo from "../../assets/brand/logo.png";
+import logo from "../../assets/brand/logo.webp";
 import { NAV_ITEMS } from "../../data/site";
 import { SHOP_BY_CONCERN } from "../../data/content";
 import { cn, formatPaise } from "../../lib/cn";

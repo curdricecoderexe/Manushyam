@@ -2,6 +2,7 @@ import { Component, useEffect } from "react";
 import { isRouteErrorResponse, Link, useRouteError } from "react-router";
 import { Button, ArrowIcon } from "./ui/button";
 import { reportError } from "../lib/reportError";
+import { CONTACT } from "../data/site";
 
 function ErrorScreen({ title, message, children }) {
   return (
@@ -59,7 +60,7 @@ export class ErrorBoundary extends Component {
   render() {
     if (!this.state.hasError) return this.props.children;
     return (
-      <ErrorScreen title="Something went wrong" message="Please reload the page. If this keeps happening, contact care@manushyam.com.">
+      <ErrorScreen title="Something went wrong" message={`Please reload the page. If this keeps happening, contact ${CONTACT.careEmail}.`}>
         <Button variant="gold" size="lg" onClick={() => window.location.assign("/")}>
           Back to home <ArrowIcon />
         </Button>

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "../../lib/cn";
@@ -16,11 +16,25 @@ export function Dialog({ open, onClose, title, hideTitle = false, children, clas
     onCloseRef.current = onClose;
   }, [onClose]);
 
+  // The element to return focus to, read while rendering the opening frame: by the time effects
+  // run, a child with autoFocus (a code input) has already taken focus.
+  const [opener, setOpener] = useState(null);
+  const [prevOpen, setPrevOpen] = useState(false);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    setOpener(open && typeof document !== "undefined" ? document.activeElement : null);
+  }
+  const openerRef = useRef(null);
+  useEffect(() => {
+    openerRef.current = opener;
+  }, [opener]);
+
   useEffect(() => {
     if (!open) return undefined;
-    const opener = document.activeElement;
+    const opener = openerRef.current;
     const panel = panelRef.current;
-    panel?.querySelector(FOCUSABLE)?.focus();
+    // Keep focus on a child that autofocused itself (e.g. the first code box); otherwise the first control.
+    if (!panel?.contains(document.activeElement)) panel?.querySelector(FOCUSABLE)?.focus();
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 

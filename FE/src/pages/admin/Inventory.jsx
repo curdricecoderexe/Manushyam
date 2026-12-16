@@ -10,22 +10,24 @@ import { useAuth } from "../../auth/context";
 import { useToast } from "../../toast/context";
 import { api } from "../../lib/api";
 import { formatPaise } from "../../lib/cn";
+import { stockLevel } from "../../lib/productForm";
 
 const STATUS_TONE = { published: "green", draft: "amber", archived: "grey" };
-// Same thresholds as the dashboard (BE/Controller/dashboardController.js).
-function level(stock) {
-  if (stock <= 0) return { label: "Out of stock", color: "#d03b3b", Icon: OctagonX };
-  if (stock <= 5) return { label: "Critical", color: "#ec835a", Icon: CircleAlert };
-  if (stock <= 20) return { label: "Low", color: "#fab219", Icon: TriangleAlert };
-  return { label: "Healthy", color: "#0ca30c", Icon: CircleCheck };
-}
+// Same levels as the dashboard: each variant's own low-stock alert, default 20 (lib/productForm.js).
+const LEVEL_STYLE = {
+  out: { label: "Out of stock", color: "#d03b3b", Icon: OctagonX },
+  critical: { label: "Critical", color: "#ec835a", Icon: CircleAlert },
+  low: { label: "Low", color: "#fab219", Icon: TriangleAlert },
+  healthy: { label: "Healthy", color: "#0ca30c", Icon: CircleCheck },
+};
+const level = (stock, lowStockThreshold) => LEVEL_STYLE[stockLevel(stock, lowStockThreshold)];
 
 function StockCell({ productId, variant, onSaved }) {
   const [value, setValue] = useState(String(variant.stock));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const dirty = value !== String(variant.stock);
-  const lvl = level(variant.stock);
+  const lvl = level(variant.stock, variant.lowStockThreshold);
   async function save(e) {
     e.preventDefault();
     const stock = Number(value);
@@ -85,7 +87,7 @@ async function exportExcel({ includeInternal }) {
     { header: head("Price (₹)"), cell: ({ v }) => ({ value: rupees(v.price), type: Number, format: "#,##0.00" }), width: 12 },
     { header: head("MRP (₹)"), cell: ({ v }) => ({ value: rupees(v.mrp), type: Number, format: "#,##0.00" }), width: 12 },
     { header: head("Stock"), cell: ({ v }) => ({ value: v.stock, type: Number }), width: 9 },
-    { header: head("Level"), cell: ({ v }) => ({ value: level(v.stock).label }), width: 13 },
+    { header: head("Level"), cell: ({ v }) => ({ value: level(v.stock, v.lowStockThreshold).label }), width: 13 },
     { header: head("Weight (g)"), cell: ({ v }) => ({ value: v.weightGrams ?? null, type: Number }), width: 11 },
     ...(includeInternal
       ? [

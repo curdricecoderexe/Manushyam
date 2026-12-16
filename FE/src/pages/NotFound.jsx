@@ -8,7 +8,7 @@ export default function NotFound() {
     <div className="container-page grid items-center gap-12 py-16 md:grid-cols-2 md:py-24">
       <Seo title="Page not found" noindex />
       <div className="flex flex-col gap-5">
-        <span className="font-display text-[clamp(6rem,12vw,10rem)] leading-[.9] text-gold-300" aria-hidden="true">
+        <span className="font-display text-[clamp(6rem,12vw,10rem)] leading-[.9] text-gold-600" aria-hidden="true">
           404
         </span>
         <h1 className="text-[clamp(1.875rem,3vw,2.625rem)] leading-tight">This path has wandered off.</h1>

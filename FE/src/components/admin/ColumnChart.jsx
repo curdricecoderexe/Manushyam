@@ -85,6 +85,7 @@ export function ColumnChart({ title, data, format = (v) => v.toLocaleString("en-
                     {/* Hit target is the whole column slot, wider than the bar. */}
                     <span
                       tabIndex={0}
+                      role="img"
                       aria-label={label}
                       onMouseEnter={() => setActive(i)}
                       onMouseLeave={() => setActive(null)}

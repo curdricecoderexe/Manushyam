@@ -14,12 +14,12 @@ export function ArticleMeta({ post, className }) {
   );
 }
 
-// getdesign §7.10 article card: image 4:3, tag badge, Caslon title, 3-line excerpt, meta, outline Read More.
+// getdesign §7.10 article card: image 3:2, tag badge, Caslon title, 3-line excerpt, meta, outline Read More.
 export function ArticleCard({ post, headingLevel: H = "h3" }) {
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-lg border border-sand-400 bg-cream-50 transition hover:-translate-y-0.5 hover:border-gold-600 hover:shadow-md">
       <Link to={`/blog/${post.slug}`} tabIndex={-1} aria-hidden="true">
-        {post.coverImage ? <img {...responsiveImage(post.coverImage.url, "card", "(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw")} alt="" loading="lazy" className="aspect-[4/3] w-full bg-cream-300 object-cover" /> : <div className="aspect-[4/3] bg-cream-300" />}
+        {post.coverImage ? <img {...responsiveImage(post.coverImage.url, "card", "(min-width: 1024px) 350px, (min-width: 640px) 50vw, 100vw")} alt="" loading="lazy" className="aspect-[3/2] w-full bg-cream-300 object-cover" /> : <div className="aspect-[3/2] bg-cream-300" />}
       </Link>
       <div className="flex flex-1 flex-col gap-2.5 p-4">
         {post.category && <Badge className="self-start text-[10px]">{post.category.name}</Badge>}

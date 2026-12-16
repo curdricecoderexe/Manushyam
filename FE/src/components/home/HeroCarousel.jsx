@@ -26,6 +26,9 @@ export function HeroCarousel({ slides: liveSlides, subline }) {
   const slides = liveSlides?.length ? liveSlides : DEFAULT_SLIDES;
   const reducedMotion = usePrefersReducedMotion();
   const [index, setIndex] = useState(0);
+  // Only the first slide's image loads with the page (it's the LCP element); the rest wait until it has
+  // arrived so they don't compete with it for bandwidth.
+  const [firstLoaded, setFirstLoaded] = useState(false);
   const [paused, setPaused] = useState(false); // user pressed pause
   const [hovering, setHovering] = useState(false); // hover or keyboard focus inside
   const count = slides.length;
@@ -80,14 +83,18 @@ export function HeroCarousel({ slides: liveSlides, subline }) {
               aria-hidden={i !== index}
               className={cn("absolute inset-0 transition-opacity duration-[900ms] ease-brand", i === index ? "opacity-100" : "opacity-0")}
             >
+              {(i === 0 || firstLoaded || i === index) && (
               <img
                 {...responsiveImage(s.image.url, "hero", "(min-width: 768px) 50vw, 100vw")}
                 alt={i === index ? s.image.alt : ""}
-                fetchPriority={i === 0 ? "high" : undefined}
+                fetchPriority={i === 0 ? "high" : "low"}
                 loading={i === 0 ? "eager" : "lazy"}
+                onLoad={i === 0 ? () => setFirstLoaded(true) : undefined}
+                onError={i === 0 ? () => setFirstLoaded(true) : undefined}
                 style={{ objectPosition: s.imagePosition || "center" }}
                 className={cn("h-full w-full object-cover", !reducedMotion && i === index && "animate-kenburns")}
               />
+              )}
             </div>
           ))}
           <div className="absolute inset-0 bg-gradient-to-r from-cocoa-950 to-transparent to-35% max-md:bg-gradient-to-t max-md:to-50%" aria-hidden="true" />

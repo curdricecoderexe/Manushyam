@@ -3,24 +3,17 @@ import { Link } from "react-router";
 import { Download, UserPlus } from "lucide-react";
 import { AdminPage, Panel } from "../../components/admin/AdminPage";
 import { DataTable, ErrorNote, FilterSelect, Pager, SearchInput } from "../../components/admin/controls";
+import { UserPanel } from "../../components/admin/UserDetail";
 import { useUrlParams } from "../../lib/admin";
 import { Dialog } from "../../components/ui/Dialog";
 import { Field, Skeleton, StatusPill } from "../../components/ui/primitives";
 import { Button } from "../../components/ui/button";
-import { useAuth } from "../../auth/context";
 import { useToast } from "../../toast/context";
 import { api } from "../../lib/api";
 import { downloadExcel, today } from "../../lib/exporters";
-import { formatDate, STATUS_LABELS } from "../../lib/orders";
+import { formatDate } from "../../lib/orders";
 import { formatPaise } from "../../lib/cn";
-
-const ROLE_TONE = { admin: "purple", staff: "blue", customer: "grey" };
-const ROLE_LABEL = { admin: "Admin", staff: "Staff", customer: "Customer" };
-
-function statusOf(u) {
-  if (u.deletedAt) return { label: "Deleted", tone: "red" };
-  return u.isActive ? { label: "Active", tone: "green" } : { label: "Inactive", tone: "amber" };
-}
+import { ROLE_LABEL, ROLE_TONE, statusOf } from "../../lib/users";
 
 function NewUserForm({ onCreated }) {
   const [v, setV] = useState({ name: "", email: "", phone: "", role: "customer" });
@@ -54,153 +47,6 @@ function NewUserForm({ onCreated }) {
         Create account
       </Button>
     </form>
-  );
-}
-
-function UserPanel({ userId, onChanged }) {
-  const { user: me } = useAuth();
-  const { toast } = useToast();
-  const [data, setData] = useState(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState(null); // "soft" | "hard"
-
-  useEffect(() => {
-    let cancelled = false;
-    api(`/api/admin/users/${userId}`)
-      .then((d) => !cancelled && setData(d))
-      .catch((err) => !cancelled && setError(err.message));
-    return () => {
-      cancelled = true;
-    };
-  }, [userId]);
-
-  async function run(fn, message) {
-    setBusy(true);
-    setError("");
-    try {
-      const result = await fn();
-      if (result?.user) setData((d) => ({ ...d, user: { ...d.user, ...result.user } }));
-      onChanged(result);
-      toast({ message });
-      return result;
-    } catch (err) {
-      setError(err.message);
-      return null;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (!data) return error ? <p className="p-5 text-danger-600">{error}</p> : <Skeleton className="m-5 h-72" />;
-  const u = data.user;
-  const self = u.id === me.id;
-  const st = statusOf(u);
-  const patch = (body, message) => run(() => api(`/api/admin/users/${u.id}`, { method: "PATCH", body }), message);
-
-  return (
-    <div className="flex flex-col gap-5 p-5 text-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusPill tone={ROLE_TONE[u.role]}>{ROLE_LABEL[u.role]}</StatusPill>
-        <StatusPill tone={st.tone}>{st.label}</StatusPill>
-        {self && <span className="text-xs text-ink-500">This is you</span>}
-      </div>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
-        <dt className="text-ink-500">Email</dt>
-        <dd className="break-all">{u.email}</dd>
-        <dt className="text-ink-500">Mobile</dt>
-        <dd>{u.phone ? `+91 ${u.phone}` : "—"}</dd>
-        <dt className="text-ink-500">Joined</dt>
-        <dd>{formatDate(u.createdAt)}</dd>
-        <dt className="text-ink-500">Last sign-in</dt>
-        <dd>{u.lastLoginAt ? formatDate(u.lastLoginAt) : "—"}</dd>
-        <dt className="text-ink-500">Orders · spent</dt>
-        <dd>
-          {u.orders} · {formatPaise(u.spent)}
-        </dd>
-        <dt className="text-ink-500">Saved addresses</dt>
-        <dd>{data.addresses}</dd>
-      </dl>
-      <ErrorNote>{error}</ErrorNote>
-
-      {!u.deletedAt && !self && (
-        <section aria-label="Access" className="flex flex-col gap-3 rounded-md border border-sand-400 p-3">
-          <FilterSelect label="Role" value={u.role} onChange={(role) => patch({ role }, `Role changed to ${ROLE_LABEL[role]}. Their sessions were signed out.`)} options={Object.entries(ROLE_LABEL)} />
-          <div className="flex flex-wrap gap-2">
-            {u.isActive ? (
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => patch({ isActive: false }, "Account deactivated.")}>
-                Deactivate
-              </Button>
-            ) : (
-              <Button size="sm" variant="brown" disabled={busy} onClick={() => patch({ isActive: true }, "Account activated.")}>
-                Activate
-              </Button>
-            )}
-            <Button size="sm" variant="danger" disabled={busy} onClick={() => setConfirm("soft")}>
-              Delete…
-            </Button>
-          </div>
-        </section>
-      )}
-      {u.deletedAt && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md bg-danger-50 p-3">
-          <span>Deleted {formatDate(u.deletedAt)}. They can’t sign in.</span>
-          <Button size="sm" variant="brown" disabled={busy} onClick={() => run(() => api(`/api/admin/users/${u.id}/restore`, { method: "POST" }), "Account restored.")}>
-            Restore
-          </Button>
-          {u.orders === 0 && (
-            <Button size="sm" variant="danger" disabled={busy} onClick={() => setConfirm("hard")}>
-              Delete permanently…
-            </Button>
-          )}
-        </div>
-      )}
-      {confirm && (
-        <div role="group" aria-label="Confirm delete" className="flex flex-col gap-3 rounded-md border border-danger-600/40 bg-danger-50 p-3">
-          {confirm === "soft" ? (
-            <p>The account will be hidden and can’t sign in. Orders and history are kept, and you can restore it later.</p>
-          ) : (
-            <p>This removes the account, addresses, cart, wishlist, reviews and chats for good. It can’t be undone.</p>
-          )}
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant="danger"
-              disabled={busy}
-              onClick={async () => {
-                const r = await run(() => api(`/api/admin/users/${u.id}${confirm === "hard" ? "?mode=hard" : ""}`, { method: "DELETE" }), confirm === "hard" ? "Account deleted permanently." : "Account deleted.");
-                setConfirm(null);
-                if (r?.deleted === "soft") setData((d) => ({ ...d, user: { ...d.user, deletedAt: new Date().toISOString(), isActive: false } }));
-              }}
-            >
-              {confirm === "hard" ? "Delete permanently" : "Delete account"}
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => setConfirm(null)}>
-              Keep
-            </Button>
-          </div>
-        </div>
-      )}
-
-      <section aria-label="Recent orders">
-        <h3 className="mb-1.5 font-serif text-base text-cocoa-900">Recent orders</h3>
-        {data.recentOrders.length === 0 ? (
-          <p className="text-ink-500">No orders yet.</p>
-        ) : (
-          <ul className="divide-y divide-sand-400 rounded-md border border-sand-400">
-            {data.recentOrders.map((o) => (
-              <li key={o.id} className="flex items-center justify-between gap-3 px-3 py-2">
-                <Link to={`/admin/orders?q=${o.orderNumber}`} className="font-mono text-xs text-gold-700">
-                  {o.orderNumber}
-                </Link>
-                <span className="text-xs text-ink-500">{STATUS_LABELS[o.status]}</span>
-                <span className="tabular-nums">{formatPaise(o.total)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </div>
   );
 }
 
@@ -298,6 +144,7 @@ export default function Users() {
             ["", "All"],
             ["active", "Active"],
             ["inactive", "Inactive"],
+            ["blocked", "Blocked"],
             ["deleted", "Deleted"],
           ]}
         />
@@ -315,10 +162,13 @@ export default function Users() {
               return (
                 <tr key={u.id}>
                   <td>
-                    <button type="button" onClick={() => setOpenId(u.id)} className="text-left font-medium text-cocoa-900 hover:text-gold-700">
+                    <button type="button" onClick={() => setOpenId(u.id)} className="inline-flex min-h-[32px] min-w-[32px] items-center text-left font-medium text-cocoa-900 hover:text-gold-700">
                       {u.name}
                     </button>
-                    <span className="block text-xs text-ink-500">{u.email}</span>
+                    <span className="block break-all text-xs text-ink-500">{u.email}</span>
+                    <Link to={`/admin/users/${u.id}`} className="mt-0.5 inline-flex min-h-[28px] items-center text-xs font-semibold text-gold-700">
+                      Full profile →
+                    </Link>
                   </td>
                   <td>
                     <StatusPill tone={ROLE_TONE[u.role]}>{ROLE_LABEL[u.role]}</StatusPill>
@@ -337,7 +187,7 @@ export default function Users() {
       </Panel>
       {data && <Pager page={data.page} pages={data.pages} onPage={(p) => setParam("page", String(p))} />}
 
-      <Dialog open={Boolean(openId)} onClose={() => setOpenId(null)} title={opened?.name ?? "Account"} side="right" className="admin-scope">
+      <Dialog open={Boolean(openId)} onClose={() => setOpenId(null)} title={opened?.name ?? "Account"} side="right" className="admin-scope w-full max-w-[720px] overflow-y-auto">
         {openId && <UserPanel key={openId} userId={openId} onChanged={() => setReloadKey((k) => k + 1)} />}
       </Dialog>
       <Dialog open={creating} onClose={() => setCreating(false)} title="New user" side="right" className="admin-scope">

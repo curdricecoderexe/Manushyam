@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useMatch, useSearchParams } from "react-router";
 import { MessageCircle, X, Send } from "lucide-react";
 import { useAuth } from "../../auth/context";
+import { FaqAssistant, SupportLine } from "./FaqAssistant";
 import { useSupportChat } from "./useSupportChat";
 import { OPEN_CHAT_EVENT } from "../../lib/chat";
-import { CONTACT } from "../../data/site";
 import { buttonVariants } from "../ui/button-variants";
 import { cn } from "../../lib/cn";
 
@@ -38,9 +38,9 @@ function Message({ m }) {
   );
 }
 
-function Conversation({ open, orderNumber, support }) {
+function Conversation({ open, orderNumber, support, initialDraft = "" }) {
   const { ready, chat, messages, agentTyping, error, connected, send, close, reopen, startNew, notifyTyping } = support;
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(initialDraft);
   const [confirmClose, setConfirmClose] = useState(false);
   const list = useRef(null);
 
@@ -161,7 +161,8 @@ function Conversation({ open, orderNumber, support }) {
   );
 }
 
-// Floating support chat for customers (staff use the support desk). WhatsApp stays as the alternative.
+// Floating support for customers (staff use the support desk): the FAQ assistant first, then live chat,
+// phone or WhatsApp. "Chat with support" links and ?chat=open go straight to the team.
 export function ChatWidget() {
   const { status, user } = useAuth();
   const location = useLocation();
@@ -169,11 +170,15 @@ export function ChatWidget() {
   const onProductPage = useMatch("/solutions/:slug");
   const [open, setOpen] = useState(() => params.get("chat") === "open");
   const [orderNumber, setOrderNumber] = useState(null);
+  const [view, setView] = useState(() => (params.get("chat") === "open" ? "team" : "assistant"));
+  const [log, setLog] = useState([]);
+  const [draft, setDraft] = useState("");
   const customer = status === "authenticated" && user.role === "customer";
 
   useEffect(() => {
     const onOpen = (e) => {
       setOrderNumber(e.detail?.orderNumber ?? null);
+      setView("team");
       setOpen(true);
     };
     window.addEventListener(OPEN_CHAT_EVENT, onOpen);
@@ -182,29 +187,60 @@ export function ChatWidget() {
 
   if (status === "authenticated" && user.role !== "customer") return null;
 
+  const toTeam = (question) => {
+    setDraft(question);
+    setView("team");
+  };
+  const toAssistant = () => setView("assistant");
+  const assistant = <FaqAssistant log={log} setLog={setLog} signedIn={customer} onLiveChat={toTeam} />;
   const panelProps = { open, onClose: () => setOpen(false), onToggle: () => setOpen((o) => !o), onProductPage: Boolean(onProductPage) };
   return customer ? (
-    <CustomerChat {...panelProps} orderNumber={orderNumber} />
+    <CustomerChat {...panelProps} orderNumber={orderNumber} view={view} assistant={assistant} draft={draft} onAssistant={toAssistant} />
   ) : (
     <Shell {...panelProps}>
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-        <p className="font-serif text-xl text-cocoa-900">Chat with our team</p>
-        <p className="text-sm">Sign in so we can see your orders and keep your conversation history.</p>
-        <Link to={`/login?next=${encodeURIComponent(`${location.pathname}?chat=open`)}`} className={buttonVariants({ variant: "brown", size: "sm" })}>
-          Sign in to chat
-        </Link>
-        <a href={`https://wa.me/${CONTACT.whatsapp}`} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-gold-700">
-          Or message us on WhatsApp
-        </a>
-      </div>
+      {view === "assistant" ? (
+        assistant
+      ) : (
+        <>
+          <BackToAssistant onClick={toAssistant} />
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+            <p className="font-serif text-xl text-cocoa-900">Chat with our team</p>
+            <p className="text-sm">Sign in so we can see your orders and keep your conversation history.</p>
+            <Link to={`/login?next=${encodeURIComponent(`${location.pathname}?chat=open`)}`} className={buttonVariants({ variant: "brown", size: "sm" })}>
+              Sign in to chat
+            </Link>
+            <div className="mt-2 w-full">
+              <SupportLine />
+            </div>
+          </div>
+        </>
+      )}
     </Shell>
   );
 }
 
+function BackToAssistant({ onClick }) {
+  return (
+    <button type="button" onClick={onClick} className="border-b border-sand-400 bg-cream-200 px-4 py-2 text-left text-xs font-semibold text-gold-700">
+      ← Ask the assistant
+    </button>
+  );
+}
+
 // Signed-in customer: one conversation state shared by the launcher badge and the panel.
-function CustomerChat({ open, onClose, onToggle, onProductPage, orderNumber }) {
+function CustomerChat({ open, onClose, onToggle, onProductPage, orderNumber, view, assistant, draft, onAssistant }) {
   const support = useSupportChat({ enabled: true, open });
-  const { markRead, unread } = support;
+  const { markRead, unread, chat } = support;
+  // A conversation that is already going on is what the customer wants to see.
+  const ongoing = chat?.status === "pending" || chat?.status === "active";
+  // Stay with it once it has been shown, so a chat that ends still offers "Reopen conversation".
+  const [withTeam, setWithTeam] = useState(false);
+  if ((ongoing || unread > 0) && !withTeam) setWithTeam(true);
+  const showAssistant = view === "assistant" && !withTeam;
+  const backToAssistant = () => {
+    setWithTeam(false);
+    onAssistant();
+  };
   // Anything shown while the panel was open has been seen.
   const close = () => {
     markRead();
@@ -216,7 +252,14 @@ function CustomerChat({ open, onClose, onToggle, onProductPage, orderNumber }) {
   };
   return (
     <Shell open={open} onClose={close} onToggle={toggle} onProductPage={onProductPage} badge={open ? 0 : unread}>
-      <Conversation open={open} orderNumber={orderNumber} support={support} />
+      {showAssistant ? (
+        assistant
+      ) : (
+        <>
+          {!ongoing && <BackToAssistant onClick={backToAssistant} />}
+          <Conversation open={open} orderNumber={orderNumber} support={support} initialDraft={draft} />
+        </>
+      )}
     </Shell>
   );
 }

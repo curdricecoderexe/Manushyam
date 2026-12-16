@@ -47,7 +47,7 @@ function StepCard({ index, step, title, summary, onEdit, children }) {
   const open = index === step;
   const done = index < step;
   return (
-    <Card as="section" aria-labelledby={`step-${index}`} className={cn("p-5 sm:p-6", !open && !done && "opacity-60")}>
+    <Card as="section" aria-labelledby={`step-${index}`} className={cn("p-5 sm:p-6", !open && !done && "border-dashed bg-transparent shadow-none")}>
       <div className="flex items-center justify-between gap-3">
         <h2 id={`step-${index}`} className="text-[22px]">
           <span className="mr-2 font-sans text-sm font-semibold text-gold-700">{index + 1}.</span>
@@ -114,8 +114,8 @@ function Summary({ quote, cart }) {
             <dt className="font-serif text-[19px] text-cocoa-900">Total</dt>
             <dd className="font-serif text-[26px] font-bold text-brown-700">{formatPaise(sel?.total ?? priced.total)}</dd>
           </div>
-          <div className="-mt-1.5 text-right text-xs text-ink-500">Inclusive of GST</div>
         </dl>
+        <p className="-mt-1.5 text-right text-xs text-ink-500">Inclusive of GST</p>
       </div>
       <ul className="grid grid-cols-3 gap-2 text-center text-xs text-ink-700">
         {[
@@ -380,7 +380,7 @@ export default function Checkout() {
                     </Radio>
                   ))}
                 </fieldset>
-                {delivery.courier && <p className="text-xs text-ink-500">Ships with {delivery.courier} via Shiprocket.</p>}
+                {delivery.courier && <p className="text-xs text-ink-500">Ships with {delivery.courier}{delivery.courier === "India Post" ? "" : " via Shiprocket"}.</p>}
                 {delivery.belowMinOrder && <p className="text-sm text-danger-600">{delivery.message}</p>}
                 <Button variant="brown" className="self-start" onClick={() => setStep(2)}>
                   Continue to payment

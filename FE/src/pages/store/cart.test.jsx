@@ -156,9 +156,11 @@ describe("signed-in cart", () => {
     const items = await screen.findByRole("region", { name: "Cart items" });
     expect(await within(items).findByRole("link", { name: "Men Anti-Hairfall Combo" })).toBeInTheDocument();
     expect(fake.calls.filter((c) => c.path === "/api/cart/merge")).toHaveLength(1);
-    expect(fake.calls.find((c) => c.path === "/api/cart/merge").body).toEqual({ items: [{ sku: MEN, qty: 2 }] });
+    // The merge carries a per-guest-cart id so the server applies it only once (reloads, other tabs).
+    expect(fake.calls.find((c) => c.path === "/api/cart/merge").body).toEqual({ items: [{ sku: MEN, qty: 2 }], mergeId: expect.stringMatching(/^[0-9a-f]{24}$/) });
     expect(cartLink()).toHaveAccessibleName("Cart, 4 items");
     expect(JSON.parse(localStorage.getItem(CART_KEY))).toEqual([]);
+    await waitFor(() => expect(localStorage.getItem("mm_cart_merge")).toBeNull());
   });
 
   it("changes quantities and coupons on the server cart", async () => {

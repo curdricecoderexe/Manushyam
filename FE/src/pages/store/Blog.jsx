@@ -115,7 +115,7 @@ function Articles({ category }) {
   if (first.error?.status === 404) return <p>That category doesn’t exist.</p>;
   if (first.isLoading) {
     return (
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-5 sm:grid-cols-2">
         {[1, 2, 3, 4].map((n) => (
           <Skeleton key={n} className="h-80" />
         ))}
@@ -127,7 +127,7 @@ function Articles({ category }) {
   if (!posts.length) return <p className="text-center">No articles here yet — check back soon.</p>;
   return (
     <div className="flex flex-col items-center gap-6">
-      <ul className="grid w-full gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <ul className="grid w-full gap-5 sm:grid-cols-2">
         {posts.map((p) => (
           <li key={p.slug}>
             <ArticleCard post={p} />
@@ -227,7 +227,7 @@ export default function Blog() {
         </div>
       </section>
 
-      <div className="container-page grid items-start gap-7 py-12 lg:grid-cols-[230px_1fr_260px]">
+      <div className="container-page grid items-start gap-7 py-12 lg:grid-cols-[230px_1fr] xl:grid-cols-[230px_1fr_260px]">
         <div className="flex flex-col gap-5 max-lg:order-2">
           <Categories active={category} />
           <Card className="p-5">
@@ -264,7 +264,7 @@ export default function Blog() {
           </section>
         </div>
 
-        <div className="max-lg:order-3">
+        <div className="max-lg:order-3 lg:max-xl:col-span-2">
           <ReviewsSidebar settings={settings} highlights={highlights} />
         </div>
       </div>

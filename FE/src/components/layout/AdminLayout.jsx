@@ -332,12 +332,13 @@ function UserMenu({ user, onSignOut, theme, onTheme }) {
   }, [open]);
   return (
     <div ref={box} className="relative">
-      <button type="button" aria-label="Account menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex h-10 items-center gap-2 rounded-full p-0.5 pr-0.5 transition-colors hover:bg-cocoa-900/[0.05] sm:pr-3">
+      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex h-10 items-center gap-2 rounded-full p-0.5 pr-0.5 transition-colors hover:bg-cocoa-900/[0.05] sm:pr-3">
         <Avatar name={user?.name} className="ring-2 ring-panel" />
         <span className="hidden flex-col text-left leading-tight lg:flex">
           <span className="text-[13px] font-semibold text-cocoa-900">{user?.name?.split(" ")[0]}</span>
           <span className="text-[11px] capitalize text-ink-500">{user?.role}</span>
         </span>
+        <span className="sr-only">Account menu</span>
       </button>
       <AnimatePresence>
         {open && (
@@ -507,11 +508,11 @@ export function AdminLayout() {
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              aria-label="Search the admin"
               className="group flex h-10 items-center gap-2.5 rounded-full border border-sand-500 bg-panel-muted px-2.5 text-sm text-ink-500 transition-all hover:border-brown-700 hover:text-cocoa-900 active:scale-[0.98] sm:w-56 sm:px-4 lg:w-80"
             >
               <Search className="h-4 w-4 shrink-0 transition-colors group-hover:text-brown-700" aria-hidden="true" />
               <span className="hidden flex-1 text-left sm:block">Search…</span>
+              <span className="sr-only sm:hidden">Search the admin</span>
               <kbd className="hidden rounded-full border border-sand-500 bg-panel px-2 py-0.5 font-sans text-[11px] text-ink-500 sm:block">⌘K</kbd>
             </button>
             <ThemeToggle resolved={resolved} onToggle={() => setTheme(dark ? "light" : "dark")} />
@@ -526,9 +527,12 @@ export function AdminLayout() {
           </main>
           <Toaster toasts={toasts} onDismiss={dismiss} />
         </div>
-        <button type="button" onClick={() => setPaletteOpen(true)} aria-label="Quick actions" title="Quick actions (⌘K)" className="admin-fab">
-          <Zap className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
-        </button>
+        {/* Hidden where a bottom-docked composer would sit under it (the header search still opens ⌘K). */}
+        {!pathname.startsWith("/admin/support") && (
+          <button type="button" onClick={() => setPaletteOpen(true)} aria-label="Quick actions" title="Quick actions (⌘K)" className="admin-fab">
+            <Zap className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        )}
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} groups={groups} isAdmin={role === "admin"} onTheme={setTheme} theme={theme} />
       </div>
     </MotionConfig>
