@@ -21,6 +21,8 @@ const cartSchema = new mongoose.Schema(
       validate: { validator: (v) => v.length <= MAX_LINES, message: `A cart can hold up to ${MAX_LINES} products` },
     },
     couponCode: { type: String, uppercase: true, trim: true, maxlength: 30 },
+    // Last few guest-cart merges applied (ids made by the browser), so a repeated merge is a no-op.
+    mergeIds: { type: [String], default: undefined, select: false },
   },
   { timestamps: true }
 );

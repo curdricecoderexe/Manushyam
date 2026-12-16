@@ -1,4 +1,7 @@
-const { Product } = require("../Models/Product");
+const { Product, stockLevel } = require("../Models/Product");
+const { StockMovement } = require("../Models/StockMovement");
+const { User } = require("../Models/User");
+const { adjustStock, logMovements } = require("../Services/inventory");
 const { HeroSlide, Faq, Page, Settings, getSettings, toPublic } = require("../Models/Content");
 const { uploadImage } = require("../Services/uploads");
 const { escapeRegex } = require("../Services/search");
@@ -53,48 +56,142 @@ async function getProduct(req, res) {
   res.json({ product: adminView(req, product) });
 }
 
+// Whether a slug and SKUs are free (the product being edited doesn't count), so the editor can warn as you type.
+async function checkProduct(req, res) {
+  const { slug, skus = [], barcodes = [], exclude } = req.validatedQuery;
+  const others = exclude ? { _id: { $ne: exclude } } : {};
+  const [slugTaken, skuOwners, barcodeOwners] = await Promise.all([
+    slug ? Product.findOne({ ...others, slug }).select("name").lean() : null,
+    skus.length ? Product.find({ ...others, "variants.sku": { $in: skus } }).select("name variants.sku").lean() : [],
+    barcodes.length ? Product.find({ ...others, "variants.barcode": { $in: barcodes } }).select("name variants.barcode").lean() : [],
+  ]);
+  const owner = new Map();
+  for (const p of skuOwners) for (const v of p.variants) if (skus.includes(v.sku)) owner.set(v.sku, p.name);
+  const codeOwner = new Map();
+  for (const p of barcodeOwners) for (const v of p.variants) if (barcodes.includes(v.barcode)) codeOwner.set(v.barcode, p.name);
+  const availability = (list, map) => Object.fromEntries(list.map((s) => [s, map.has(s) ? { available: false, product: map.get(s) } : { available: true }]));
+  res.set("Cache-Control", "no-store");
+  res.json({
+    ...(slug ? { slug: { value: slug, available: !slugTaken, ...(slugTaken ? { product: slugTaken.name } : {}) } } : {}),
+    skus: availability(skus, owner),
+    barcodes: availability(barcodes, codeOwner),
+  });
+}
+
+// Barcodes are unique across the catalogue (checked here: a unique index can't skip variants without one).
+async function assertBarcodesFree(variants, selfId) {
+  const codes = (variants ?? []).map((v) => v.barcode).filter(Boolean);
+  if (!codes.length) return;
+  const clash = await Product.findOne({ ...(selfId ? { _id: { $ne: selfId } } : {}), "variants.barcode": { $in: codes } }).select("name variants.barcode").lean();
+  if (!clash) return;
+  const code = clash.variants.find((v) => codes.includes(v.barcode))?.barcode;
+  const index = variants.findIndex((v) => v.barcode === code);
+  throw new AppError(409, "CONFLICT", `Barcode ${code} is already used by “${clash.name}”`, [{ path: `variants.${index}.barcode`, message: "Already in use" }]);
+}
+
+async function actor(req) {
+  const u = await User.findById(req.user.id).select("email").lean();
+  return { id: req.user.id, role: req.user.role, email: u?.email };
+}
+
+const ledgerSource = (req) => (req.user.role === "admin" ? "admin" : "staff");
+
 async function createProduct(req, res) {
   const body = { ...req.body };
   if (!canSeeInternal(req)) delete body.internal;
   await assertRelatedExist(body.related);
+  await assertBarcodesFree(body.variants);
+  let product;
   try {
-    const product = await Product.create(body);
-    audit(req, { action: "product.create", resourceId: product._id, after: product, summary: product.name });
-    res.status(201).json({ product: adminView(req, product) });
+    product = await Product.create(body);
   } catch (err) {
     throw duplicateToConflict(err);
   }
+  const who = await actor(req);
+  await logMovements(product.variants.filter((v) => v.stock > 0).map((v) => ({ product: product._id, sku: v.sku, delta: v.stock, stockAfter: v.stock, reason: "initial", source: ledgerSource(req), by: who.id, byEmail: who.email, note: "Opening stock" })));
+  audit(req, { action: "product.create", resourceId: product._id, after: product, summary: product.name });
+  res.status(201).json({ product: adminView(req, product) });
 }
 
+// Saves the product form. Stock left out of a variant keeps the live value; a stock sent for an
+// existing SKU is recorded as a correction. If an order (or another editor) changes the product
+// between our read and our write, Mongoose refuses the stale save and we re-apply on fresh data.
 async function updateProduct(req, res) {
   const body = { ...req.body };
   if (!canSeeInternal(req)) delete body.internal;
-  const product = await Product.findById(req.params.id).select("+internal");
-  if (!product) throw AppError.notFound("Product not found");
-  await assertRelatedExist(body.related, product._id);
-  if (body.internal) body.internal = { ...(product.internal?.toObject?.() ?? {}), ...body.internal };
-  const before = product.toObject();
-  product.set(body);
-  try {
-    await product.save();
-  } catch (err) {
-    throw duplicateToConflict(err);
+  if (body.hsn === null) body.hsn = undefined;
+  await assertRelatedExist(body.related, req.params.id);
+  if (body.variants) await assertBarcodesFree(body.variants, req.params.id);
+
+  for (let attempt = 1; ; attempt += 1) {
+    const product = await Product.findById(req.params.id).select("+internal");
+    if (!product) throw AppError.notFound("Product not found");
+    const patch = { ...body };
+    if (patch.internal) patch.internal = { ...(product.internal?.toObject?.() ?? {}), ...patch.internal };
+    const moves = [];
+    if (patch.variants) {
+      const current = new Map(product.variants.map((v) => [v.sku, v.stock]));
+      patch.variants = patch.variants.map((v) => {
+        const had = current.has(v.sku);
+        const stock = v.stock ?? (had ? current.get(v.sku) : 0);
+        const delta = stock - (had ? current.get(v.sku) : 0);
+        if (delta !== 0) moves.push({ sku: v.sku, delta, stockAfter: stock, reason: had ? "correction" : "initial", note: had ? "Changed in the product form" : "Opening stock" });
+        return { ...v, stock };
+      });
+    }
+    if ("hsn" in patch && patch.hsn === undefined) {
+      delete patch.hsn;
+      product.hsn = undefined;
+    }
+    const before = product.toObject();
+    product.set(patch);
+    try {
+      await product.save();
+    } catch (err) {
+      if (err?.name === "VersionError" && attempt < 3) continue;
+      if (err?.name === "VersionError") throw new AppError(409, "PRODUCT_CHANGED", "Stock or details changed while you were saving. Reload and try again.");
+      throw duplicateToConflict(err);
+    }
+    if (moves.length) {
+      const who = await actor(req);
+      await logMovements(moves.map((m) => ({ ...m, product: product._id, source: ledgerSource(req), by: who.id, byEmail: who.email })));
+    }
+    audit(req, { action: "product.update", resourceId: product._id, before, after: product, summary: product.name });
+    return res.json({ product: adminView(req, product) });
   }
-  audit(req, { action: "product.update", resourceId: product._id, before, after: product, summary: product.name });
-  res.json({ product: adminView(req, product) });
 }
 
-// Stock-only update used by the inventory screen (and by staff).
+// Stock-only change used by the inventory screen and the editor's "Adjust stock": a signed delta
+// (restock, damage…) or an absolute count (stock-take). Atomic and recorded in the stock ledger.
 async function updateStock(req, res) {
-  const { sku, stock } = req.body;
-  const product = await Product.findOne({ _id: req.params.id, "variants.sku": sku });
-  if (!product) throw AppError.notFound("Variant not found");
-  const variant = product.variants.find((v) => v.sku === sku);
-  const previous = variant.stock;
-  variant.stock = stock;
-  await product.save();
-  audit(req, { action: "product.stock", resourceId: product._id, before: { [sku]: previous }, after: { [sku]: stock }, summary: `${sku}: ${previous} → ${stock}` });
-  res.json({ product: adminView(req, product) });
+  const { sku, stock, delta, reason, note } = req.body;
+  const result = await adjustStock(req.params.id, { sku, stock, delta, reason, note, actor: await actor(req) });
+  const previous = result.stock - result.change;
+  audit(req, { action: "product.stock", resourceId: result.product._id, before: { [sku]: previous }, after: { [sku]: result.stock }, summary: `${sku}: ${previous} → ${result.stock} (${reason})` });
+  res.json({ product: adminView(req, result.product), change: result.change });
+}
+
+// Stock ledger for a product (optionally one SKU), newest first.
+async function listMovements(req, res) {
+  const { sku, page } = req.validatedQuery;
+  const product = await Product.findById(req.params.id).select("variants.sku variants.stock variants.lowStockThreshold").lean();
+  if (!product) throw AppError.notFound("Product not found");
+  const filter = { product: product._id, ...(sku ? { sku } : {}) };
+  const PAGE = 30;
+  const [items, total, totals] = await Promise.all([
+    StockMovement.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * PAGE).limit(PAGE),
+    StockMovement.countDocuments(filter),
+    StockMovement.aggregate([{ $match: filter }, { $group: { _id: "$reason", units: { $sum: "$delta" }, n: { $sum: 1 } } }]),
+  ]);
+  res.set("Cache-Control", "no-store");
+  res.json({
+    movements: items.map((m) => m.toAdmin()),
+    total,
+    page,
+    pages: Math.max(1, Math.ceil(total / PAGE)),
+    byReason: Object.fromEntries(totals.map((t) => [t._id, { units: t.units, count: t.n }])),
+    levels: Object.fromEntries(product.variants.map((v) => [v.sku, stockLevel(v)])),
+  });
 }
 
 // Products are archived, not deleted, so past orders keep pointing at a real document.
@@ -172,9 +269,11 @@ async function upload(req, res) {
 module.exports = {
   listProducts,
   getProduct,
+  checkProduct,
   createProduct,
   updateProduct,
   updateStock,
+  listMovements,
   archiveProduct,
   heroSlides,
   faqs,

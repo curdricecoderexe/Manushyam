@@ -78,8 +78,9 @@ function buildInvoicePdf(order) {
   y += 22;
   doc.font("Helvetica").fillColor("#4A3F36");
   for (const i of order.items) {
-    doc.text(`${i.name}${i.variantLabel ? ` — ${i.variantLabel}` : ""}`, cols[0], y, { width: 240 });
-    const rowH = Math.max(14, doc.heightOfString(`${i.name} — ${i.variantLabel ?? ""}`, { width: 240 }));
+    const label = `${i.name}${i.variantLabel ? ` — ${i.variantLabel}` : ""}${i.hsn ? `\nHSN ${i.hsn}` : ""}`;
+    doc.text(label, cols[0], y, { width: 240 });
+    const rowH = Math.max(14, doc.heightOfString(label, { width: 240 }));
     doc.text(String(i.qty), cols[1], y).text(inr(i.price), cols[2], y).text(inr(i.lineTotal), cols[3], y, { width: 107, align: "right" });
     y += rowH + 8;
   }
@@ -111,7 +112,7 @@ function buildInvoicePdf(order) {
   doc
     .fontSize(8)
     .fillColor(muted)
-    .text("This is a computer-generated invoice and does not need a signature. Questions? care@manushyam.com", 48, 760, { width: 499, align: "center" });
+    .text(`This is a computer-generated invoice and does not need a signature. Questions? ${env.SUPPORT_EMAIL}`, 48, 760, { width: 499, align: "center" });
   doc.end();
   return done;
 }

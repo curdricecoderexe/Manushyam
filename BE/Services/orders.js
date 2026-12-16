@@ -12,6 +12,7 @@ const { assertTransition, canTransition, SHIPPING_LINE } = require("./orderState
 const { razorpayConfigured, createRazorpayOrder, refundPayment, fetchPayment, fetchOrderPayments, capturePayment } = require("./razorpay");
 const { notifyStaff } = require("./notifications");
 const { shiprocketConfigured, createShipment, cancelShipment, mapShipmentStatus, shipmentAlert } = require("./shiprocket");
+const indiaPost = require("./indiaPost");
 const { packagingFor } = require("./packaging");
 const { nextInvoiceNumber } = require("./invoice");
 const otp = require("./otp");
@@ -22,6 +23,7 @@ const emails = require("./orderEvents");
 const { getEnv } = require("../Config/runtime");
 const { AppError } = require("../Utils/AppError");
 const { logger } = require("../Utils/logger");
+const { withTransaction } = require("../Utils/transaction");
 
 // Stock is held this long for an unpaid online order, and for a COD order awaiting its OTP.
 const PREPAID_HOLD_MS = 10 * 60 * 1000;
@@ -34,18 +36,6 @@ const RECONCILE_GRACE_MS = 30 * 60 * 1000;
 
 const rupees = (paise) => `₹${(paise / 100).toLocaleString("en-IN")}`;
 
-async function withTransaction(fn) {
-  const session = await mongoose.startSession();
-  try {
-    let out;
-    await session.withTransaction(async () => {
-      out = await fn(session);
-    });
-    return out;
-  } finally {
-    await session.endSession();
-  }
-}
 
 // Short, unambiguous and hard to guess: MM261004-7KQ2X.
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -174,7 +164,7 @@ async function placeOrder({ userId, body, idempotencyKey }) {
     user: userId,
     email: account.email,
     customerName: account.name,
-    items: priced.lines.map((l) => ({ product: l.productId, slug: l.slug, sku: l.sku, name: l.name, variantLabel: l.variantLabel, image: l.image ?? undefined, price: l.price, mrp: l.mrp ?? undefined, qty: l.qty, lineTotal: l.lineTotal, weightGrams: l.weightGrams ?? undefined })),
+    items: priced.lines.map((l) => ({ product: l.productId, slug: l.slug, sku: l.sku, name: l.name, variantLabel: l.variantLabel, image: l.image ?? undefined, price: l.price, mrp: l.mrp ?? undefined, qty: l.qty, lineTotal: l.lineTotal, weightGrams: l.weightGrams ?? undefined, hsn: l.hsn ?? undefined })),
     address: { fullName: a.fullName, phone: a.phone, line1: a.line1, line2: a.line2, landmark: a.landmark, city: a.city, state: a.state, pincode: a.pincode },
     delivery: { method: method.id, etaMinDays: method.etaMinDays, etaMaxDays: method.etaMaxDays, courier: delivery.courier ?? undefined },
     amounts: { subtotal: priced.subtotal, discount: priced.discount, shipping: ctx.selection.shipping, codFee: ctx.selection.codFee, total: ctx.selection.total },
@@ -188,13 +178,15 @@ async function placeOrder({ userId, body, idempotencyKey }) {
   try {
     await withTransaction(async (session) => {
       await IdempotencyKey.create([{ key: idempotencyKey, user: userId, requestHash, order: orderId, expiresAt: new Date(now.getTime() + IDEMPOTENCY_TTL_MS) }], { session });
-      await takeStock(priced.lines, session);
       if (cart.couponCode) {
         const redemption = await reserveCoupon({ code: cart.couponCode, userId, subtotal: priced.subtotal, orderId, session });
         if (redemption.discount !== priced.discount) throw new AppError(409, "PRICE_CHANGED", "Your discount changed. Please review your order.");
         doc.coupon = { code: priced.coupon.code, discount: redemption.discount, redemption: redemption._id };
       }
       await Order.create([doc], { session });
+      // Stock last: product documents are the hot spot every checkout competes for, so hold them for
+      // as short a time as possible before the commit.
+      await takeStock(priced.lines, session, { order: orderId, orderNumber: doc.orderNumber });
     });
   } catch (err) {
     // A concurrent submit with the same key won the race: return its order.
@@ -331,7 +323,7 @@ async function reviveLatePayment(order, { paymentFields, source }) {
         { new: true, session }
       );
       if (!o) return null;
-      if (!order.holdsStock) await takeStock(o.items, session);
+      if (!order.holdsStock) await takeStock(o.items, session, { order: o._id, orderNumber: o.orderNumber });
       await finaliseConfirmation(o, session);
       return o;
     });
@@ -436,6 +428,63 @@ async function recordPaymentFailure({ razorpayOrderId, reason }) {
   await Order.updateOne({ "payment.razorpayOrderId": razorpayOrderId, status: "payment_pending" }, { $inc: { "payment.failedAttempts": 1 }, $set: { "payment.lastError": String(reason ?? "Payment failed").slice(0, 200) } });
 }
 
+// --- Disputes (chargebacks) -------------------------------------------------------------------
+
+const DISPUTE_TERMINAL = ["won", "lost", "closed"];
+const DISPUTE_TITLES = {
+  open: "Payment dispute opened",
+  under_review: "Dispute under review",
+  action_required: "Dispute needs a response",
+  won: "Dispute won",
+  lost: "Dispute lost",
+  closed: "Dispute closed",
+};
+
+// payment.dispute.* webhooks. Records the latest state on the order (ignoring deliveries older than
+// what is already stored, which Razorpay can send out of order on retries) and tells the team.
+async function recordDispute(dispute, { status, occurredAt = new Date() }) {
+  if (!dispute?.payment_id) return null;
+  const order = await Order.findOne({ "payment.razorpayPaymentId": dispute.payment_id });
+  const respondBy = dispute.respond_by ? new Date(dispute.respond_by * 1000) : null;
+  const amount = Number.isInteger(dispute.amount) ? dispute.amount : null;
+  const reason = String(dispute.reason_description || dispute.reason_code || "").slice(0, 200) || null;
+  if (order) {
+    const prev = order.payment?.dispute;
+    const sameDispute = prev?.id && prev.id === dispute.id;
+    const stale = sameDispute && prev.updatedAt && prev.updatedAt > occurredAt;
+    const regress = sameDispute && DISPUTE_TERMINAL.includes(prev.status) && !DISPUTE_TERMINAL.includes(status);
+    if (stale || regress) return order;
+    const next = {
+      id: dispute.id ?? null,
+      status,
+      phase: dispute.phase ?? null,
+      amount,
+      reason,
+      respondBy,
+      openedAt: sameDispute ? prev.openedAt : occurredAt,
+      updatedAt: occurredAt,
+    };
+    await Order.updateOne(
+      { _id: order._id },
+      { $set: { "payment.dispute": next }, $push: { history: { status: order.status, at: new Date(), source: "razorpay", note: `${DISPUTE_TITLES[status]}${amount ? ` · ${rupees(amount)}` : ""}${reason ? ` · ${reason}` : ""}`.slice(0, 300) } } }
+    );
+  } else {
+    logger.warn({ paymentId: dispute.payment_id, status }, "Dispute for a payment that isn't on any order");
+  }
+  // "under_review" is just Razorpay acknowledging the evidence; everything else needs eyes on it.
+  if (status !== "under_review") {
+    const due = respondBy && ["open", "action_required"].includes(status) ? ` Respond by ${respondBy.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" })}.` : "";
+    const outcome = status === "lost" ? " The amount has been debited from your settlements." : "";
+    notifyStaff({
+      type: "payment",
+      title: `${DISPUTE_TITLES[status]}${order ? ` · ${order.orderNumber}` : ""}`,
+      body: `${reason ?? "Chargeback"}${amount ? ` · ${rupees(amount)}` : ""}.${due}${outcome} Manage it in the Razorpay dashboard → Disputes.`.slice(0, 300),
+      link: order ? `/admin/orders?q=${order.orderNumber}` : "/admin/payments",
+    });
+  }
+  return order ? Order.findById(order._id) : null;
+}
+
 // --- Cancelling / expiring -------------------------------------------------------------------
 
 async function cancelOrder(order, { source, by, reason }) {
@@ -454,12 +503,13 @@ async function cancelOrder(order, { source, by, reason }) {
       { new: true, session }
     );
     if (!o) throw new AppError(409, "ORDER_CHANGED", "This order was just updated. Please refresh and try again.");
-    if (order.holdsStock) await returnStock(o.items, session);
+    if (order.holdsStock) await returnStock(o.items, session, { order: o._id, orderNumber: o.orderNumber });
     if (o.coupon?.redemption) await releaseRedemption(o.coupon.redemption, { session });
     return o;
   });
   if (!wasAwaiting) emails.orderCancelled(cancelled);
   if (order.shipment?.shiprocketOrderId) await cancelBookedShipment(cancelled);
+  if (indiaPost.isActive(order.shipment)) await stopIndiaPostParcel(cancelled);
   if (paid && cancelled.paymentMethod === "razorpay" && getEnv().RAZORPAY_AUTO_REFUND_ON_CANCEL !== false) return autoRefund(cancelled, { by });
   return cancelled;
 }
@@ -501,12 +551,15 @@ async function expireReservations(now = new Date()) {
 
 // --- Fulfilment (staff/admin and courier updates) --------------------------------------------
 
-async function advanceOrder(order, to, { source, by, note, shipment, boxId }) {
+async function advanceOrder(order, to, { source, by, note, shipment, boxId, partner, articleNumber }) {
   if (to === "cancelled") return cancelOrder(order, { source, by, reason: note || "Cancelled by ManushyaM" });
   if (to === "refunded") throw AppError.badRequest("Use the refund action to refund an order.");
   assertTransition(order.status, to);
   // Reject an unknown box before the order moves to "packed".
   if (to === "packed" && boxId) await packagingFor(order.items, { boxId });
+  const viaIndiaPost = to === "packed" && shipsWithIndiaPost(order, partner);
+  if (viaIndiaPost) await indiaPost.assertBookable(order, articleNumber);
+  else if (to === "packed" && partner && indiaPost.isActive(order.shipment)) throw new AppError(409, "OTHER_COURIER", "This order is booked with India Post. Cancel that booking first.");
 
   const set = { status: to };
   if (to === "delivered") set.deliveredAt = new Date();
@@ -516,11 +569,65 @@ async function advanceOrder(order, to, { source, by, note, shipment, boxId }) {
   const updated = await Order.findOneAndUpdate({ _id: order._id, status: order.status }, { $set: set, $push: { history: { status: to, at: new Date(), source, by, note } } }, { new: true });
   if (!updated) throw new AppError(409, "ORDER_CHANGED", "This order was just updated. Please refresh and try again.");
 
-  if (to === "packed" && shiprocketConfigured()) return bookShipment(updated, { boxId });
+  if (viaIndiaPost) return bookIndiaPost(updated, { boxId, articleNumber, by });
+  if (to === "packed" && partner !== "manual" && shiprocketConfigured()) return bookShipment(updated, { boxId });
   if (to === "shipped") emails.orderShipped(updated);
   if (to === "out_for_delivery") emails.orderOutForDelivery(updated);
   if (to === "delivered") emails.orderDelivered(updated);
   return updated;
+}
+
+// Already booked there, chosen by staff, or quoted at checkout because no other courier serves the PIN code.
+function shipsWithIndiaPost(order, partner) {
+  if (partner) return partner === "india_post";
+  if (indiaPost.isActive(order.shipment)) return true;
+  return indiaPost.indiaPostEnabled() && order.delivery?.courier === indiaPost.COURIER && !order.shipment?.awb && !order.shipment?.shipmentId;
+}
+
+// Left over from a booking that was cancelled; cleared when the order is booked again.
+const STALE_BOOKING = ["shiprocketOrderId", "shipmentId", "courierId", "labelUrl", "manifestUrl", "invoiceUrl", "pushedAt", "pickupScheduledAt", "pickupDate", "warning", "cancelledAt", "alert", "lastStatus", "ndr", "manifestedAt"];
+
+// Gives the parcel an article number, then (contract customers) sends the booking to India Post. The
+// number is saved first, so a failed upload is retried with the same number and never books twice.
+async function bookIndiaPost(order, { boxId, articleNumber, by } = {}) {
+  const log = (ok, note) => ({ "shipment.log": { at: new Date(), action: "indiapost_book", ok, note: String(note).slice(0, 300), by } });
+  let current = order;
+  try {
+    if (!indiaPost.isActive(order.shipment)) {
+      const packaging = await packagingFor(order.items, { boxId });
+      const awb = articleNumber ?? (await indiaPost.nextArticleNumber());
+      const fields = { partner: "india_post", service: getEnv().INDIAPOST_SERVICE, awb, courier: indiaPost.COURIER, trackingUrl: indiaPost.TRACKING_URL, box: packaging.box, weightGrams: packaging.weightGrams, volumetricWeightGrams: packaging.volumetricWeightGrams, bookedAt: new Date(), error: null };
+      // Only if nobody booked the order in the meantime.
+      const free = { $or: [{ "shipment.awb": null, "shipment.shipmentId": null }, { "shipment.cancelledAt": { $ne: null } }] };
+      current = await Order.findOneAndUpdate(
+        { _id: order._id, status: order.status, ...free },
+        { $set: Object.fromEntries(Object.entries(fields).map(([k, v]) => [`shipment.${k}`, v])), $unset: Object.fromEntries(STALE_BOOKING.map((k) => [`shipment.${k}`, 1])), $push: log(true, `Article ${awb} · ${packaging.box.name}`) },
+        { new: true }
+      );
+      if (!current) throw new AppError(409, "ORDER_CHANGED", "This order was just updated. Please refresh and try again.");
+    }
+    if (indiaPost.indiaPostApiConfigured() && !current.shipment.manifestedAt) {
+      await indiaPost.uploadBooking(current);
+      await Order.updateOne({ _id: order._id }, { $set: { "shipment.manifestedAt": new Date(), "shipment.error": null }, $push: log(true, "Booking sent to India Post") });
+    }
+  } catch (err) {
+    logger.error({ err: err.message, orderNumber: order.orderNumber }, "India Post booking failed");
+    const message = err.expose ? String(err.message).slice(0, 300) : "India Post booking failed";
+    await Order.updateOne({ _id: order._id }, { $set: { "shipment.error": message }, $push: log(false, message) });
+  }
+  return Order.findById(order._id);
+}
+
+// Cancelling a packed order: India Post has no cancel call, so the team is told to hold the parcel back.
+async function stopIndiaPostParcel(order) {
+  await Order.updateOne({ _id: order._id }, { $set: { "shipment.cancelledAt": new Date() } });
+  notifyStaff({ type: "order", title: `Don’t hand over ${order.orderNumber} to India Post`, body: `The order was cancelled. Keep back article ${order.shipment.awb}${order.shipment.manifestedAt ? " and tell the booking office" : ""}.`, link: `/admin/orders?q=${order.orderNumber}` });
+}
+
+// One entry of India Post's "latest event" file.
+function applyIndiaPostEvent(order, event) {
+  const { target, alert } = indiaPost.mapEvent(event.code);
+  return applyTracking(order, { status: event.status, events: [{ at: event.at, status: event.status, location: event.location, activity: event.activity }], target, alert, source: "india_post" });
 }
 
 // Creates the Shiprocket shipment in the chosen (or suggested) box. Every finished step is saved as
@@ -559,8 +666,8 @@ async function cancelBookedShipment(order) {
 }
 
 // A courier status update (webhook or hourly sync). Events are merged; status only moves forward.
-async function applyTracking(order, { status, events = [], trackingUrl }) {
-  const alert = shipmentAlert(status);
+// `target` / `alert` are worked out from Shiprocket's wording unless the caller (India Post) passes its own.
+async function applyTracking(order, { status, events = [], trackingUrl, target = mapShipmentStatus(status), alert = shipmentAlert(status), source = "shiprocket" }) {
   const known = new Set((order.shipment?.events ?? []).map((e) => `${new Date(e.at).getTime()}|${e.activity}`));
   const fresh = events.filter((e) => !known.has(`${new Date(e.at).getTime()}|${e.activity}`));
   const set = { "shipment.lastSyncedAt": new Date() };
@@ -571,7 +678,6 @@ async function applyTracking(order, { status, events = [], trackingUrl }) {
   const update = { $set: set };
   if (fresh.length) update.$push = { "shipment.events": { $each: fresh.sort((a, b) => a.at - b.at) } };
 
-  const target = mapShipmentStatus(status);
   const from = order.status;
   const forward = target && SHIPPING_LINE.indexOf(from) >= 0 && SHIPPING_LINE.indexOf(target) > SHIPPING_LINE.indexOf(from);
   const rto = target === "rto" && ["packed", "shipped", "out_for_delivery"].includes(from);
@@ -579,7 +685,7 @@ async function applyTracking(order, { status, events = [], trackingUrl }) {
     set.status = target;
     if (!alert) set["shipment.alert"] = null;
     if (target === "delivered") set.deliveredAt = new Date();
-    update.$push = { ...update.$push, history: { status: target, at: new Date(), source: "shiprocket", note: status } };
+    update.$push = { ...update.$push, history: { status: target, at: new Date(), source, note: status } };
   }
   const updated = await Order.findOneAndUpdate({ _id: order._id, status: from }, update, { new: true });
   if (!updated) return Order.findById(order._id);
@@ -676,10 +782,13 @@ module.exports = {
   reconcilePayment,
   confirmCheckoutPayment,
   recordPaymentFailure,
+  recordDispute,
   cancelOrder,
   expireReservations,
   advanceOrder,
   bookShipment,
+  bookIndiaPost,
+  applyIndiaPostEvent,
   applyTracking,
   refundOrder,
   finaliseRefund,

@@ -154,7 +154,7 @@ describe("audit log", () => {
     expect(update).toMatchObject({ actorEmail: admin.email, actorRole: "admin", resource: "coupon", resourceId: coupon.body.coupon.id, before: { minOrder: 0 }, after: { minOrder: 50000 }, method: "PATCH", status: 200 });
     expect(update.ip).toBeTruthy();
     expect(logs[2].after).toEqual({ heroSubline: "New subline" });
-    expect(logs[3]).toMatchObject({ actorRole: "staff", summary: "MM-MEN-THERAPY: 50 → 7".replace("50", String(product.variants.find((v) => v.sku === "MM-MEN-THERAPY").stock)) });
+    expect(logs[3]).toMatchObject({ actorRole: "staff", summary: "MM-MEN-THERAPY: 50 → 7 (correction)".replace("50", String(product.variants.find((v) => v.sku === "MM-MEN-THERAPY").stock)) });
 
     const page = await request(app).get("/api/admin/audit-logs?resource=coupon").set(auth);
     expect(page.body.entries.map((e) => e.action)).toEqual(["coupon.update", "coupon.create"]);

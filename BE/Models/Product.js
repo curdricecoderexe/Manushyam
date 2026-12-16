@@ -18,9 +18,27 @@ const variantSchema = new mongoose.Schema(
     stock: { type: Number, required: true, min: 0, default: 0, validate: Number.isInteger },
     isDefault: { type: Boolean, default: false },
     weightGrams: { type: Number, min: 0 },
+    // GTIN barcode (EAN-8 / UPC-A / EAN-13 / GTIN-14), unique across the catalogue (checked by the API).
+    barcode: { type: String, trim: true, maxlength: 14 },
+    // Alert when stock falls to this level or below (null = the store default, DEFAULT_LOW_STOCK).
+    lowStockThreshold: { type: Number, min: 0, max: 100000 },
   },
   { _id: false }
 );
+
+// Store-wide defaults for stock alerts (a variant's own lowStockThreshold overrides the "low" level).
+const DEFAULT_LOW_STOCK = 20;
+const CRITICAL_STOCK = 5;
+
+// "out" | "critical" | "low" | "healthy" for one variant.
+function stockLevel(variant) {
+  const stock = variant?.stock ?? 0;
+  const low = variant?.lowStockThreshold ?? DEFAULT_LOW_STOCK;
+  if (stock <= 0) return "out";
+  if (stock <= Math.min(CRITICAL_STOCK, low)) return "critical";
+  if (stock <= low) return "low";
+  return "healthy";
+}
 
 const productSchema = new mongoose.Schema(
   {
@@ -31,6 +49,8 @@ const productSchema = new mongoose.Schema(
     description: { type: [String], default: [] },
     audience: { type: String, enum: AUDIENCES, required: true },
     type: { type: String, enum: PRODUCT_TYPES, required: true },
+    // GST HSN code (4–8 digits), printed on invoices.
+    hsn: { type: String, trim: true, match: /^\d{4,8}$/ },
     concerns: { type: [{ type: String, enum: CONCERNS }], default: [] },
     badges: { type: [String], default: [] },
     images: { type: [{ _id: false, url: { type: String, required: true }, alt: { type: String, default: "" } }], default: [] },
@@ -63,10 +83,13 @@ const productSchema = new mongoose.Schema(
       select: false,
     },
   },
-  { timestamps: true }
+  // Every stock write elsewhere bumps __v, so saving an editor form loaded before a sale fails
+  // with a VersionError (and is retried on fresh data) instead of silently restoring sold units.
+  { timestamps: true, optimisticConcurrency: true }
 );
 
 productSchema.index({ status: 1, sortOrder: 1 });
+productSchema.index({ "variants.barcode": 1 });
 productSchema.index({ status: 1, audience: 1, type: 1, priceFrom: 1 });
 productSchema.index({ "variants.sku": 1 }, { unique: true });
 productSchema.index(
@@ -138,4 +161,4 @@ productSchema.methods.toAdmin = function toAdmin({ includeInternal = false } = {
 
 const Product = mongoose.models.Product || mongoose.model("Product", productSchema);
 
-module.exports = { Product, AUDIENCES, PRODUCT_TYPES, CONCERNS, FREE_FROM, STATUSES };
+module.exports = { Product, AUDIENCES, PRODUCT_TYPES, CONCERNS, FREE_FROM, STATUSES, DEFAULT_LOW_STOCK, CRITICAL_STOCK, stockLevel };

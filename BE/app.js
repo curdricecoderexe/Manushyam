@@ -18,6 +18,7 @@ const { adminCatalogRoutes } = require("./Routes/adminCatalog");
 const { cartRoutes } = require("./Routes/cart");
 const { orderRoutes } = require("./Routes/orders");
 const { adminOrderRoutes } = require("./Routes/adminOrders");
+const { adminPaymentRoutes } = require("./Routes/adminPayments");
 const { webhookRoutes } = require("./Routes/webhooks");
 const { cronRoutes } = require("./Routes/cron");
 const { engagementRoutes } = require("./Routes/engagement");
@@ -26,6 +27,8 @@ const { adminSystemRoutes } = require("./Routes/adminSystem");
 const { analyticsRoutes } = require("./Routes/analytics");
 const { siteRoutes } = require("./Routes/site");
 const { auditTrail } = require("./Services/audit");
+const { securityRoutes } = require("./Routes/security");
+const { ipGuard, threatGuard, accessMonitor } = require("./Services/security");
 const { setEnv } = require("./Config/runtime");
 
 function createApp(env) {
@@ -60,6 +63,9 @@ function createApp(env) {
   );
 
   // Fail closed: requests from origins not on the allow-list are rejected.
+  // Blocked IPs are refused before anything else runs (health checks excepted).
+  app.use(ipGuard);
+
   app.use(
     cors({
       origin(origin, cb) {
@@ -82,6 +88,9 @@ function createApp(env) {
   app.use(express.urlencoded({ extended: false, limit: "64kb" }));
   app.use(cookieParser());
   app.use(rejectMongoOperators);
+  // Attack-shaped requests (SQL/NoSQL injection, XSS, traversal, scanners) are recorded and refused.
+  app.use(threatGuard);
+  app.use(accessMonitor);
 
   app.use(healthRoutes);
   app.get("/", (req, res) => res.json({ name: "ManushyaM API", status: "ok" }));
@@ -96,10 +105,12 @@ function createApp(env) {
   app.use("/api", accountRoutes(env));
   app.use("/api", catalogRoutes());
   app.use("/api", adminSystemRoutes());
+  app.use("/api/admin/security", securityRoutes());
   app.use("/api/admin", adminCatalogRoutes());
   app.use("/api", cartRoutes());
   app.use("/api", orderRoutes(env));
   app.use("/api/admin", adminOrderRoutes());
+  app.use("/api/admin", adminPaymentRoutes());
   app.use("/api/cron", cronRoutes());
   app.use("/api", engagementRoutes());
   app.use("/api", supportRoutes());

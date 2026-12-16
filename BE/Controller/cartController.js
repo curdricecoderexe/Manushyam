@@ -61,7 +61,17 @@ async function removeItem(req, res) {
 }
 
 // After sign-in: fold the guest cart into the account cart (quantities add up, capped at 10).
+// With a mergeId each guest cart is applied once: a retry after a lost response, a reload during
+// the request or a second tab returns the cart unchanged instead of doubling the quantities.
 async function mergeCart(req, res) {
+  const { mergeId } = req.body;
+  if (mergeId) {
+    await Cart.updateOne({ user: req.user.id }, { $setOnInsert: { items: [] } }, { upsert: true }).catch((err) => {
+      if (err.code !== 11000) throw err;
+    });
+    const claim = await Cart.updateOne({ user: req.user.id, mergeIds: { $ne: mergeId } }, { $push: { mergeIds: { $each: [mergeId], $slice: -5 } } });
+    if (!claim.modifiedCount) return respond(res, await loadCart(req.user.id), req.user.id);
+  }
   const cart = await loadCart(req.user.id);
   const merged = normaliseItems([...cart.items.map((i) => ({ sku: i.sku, qty: i.qty })), ...req.body.items]);
   const addedAt = new Map(cart.items.map((i) => [i.sku, i.addedAt]));

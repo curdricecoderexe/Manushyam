@@ -31,7 +31,7 @@ const schemas = {
   validate: z.object({ items, couponCode: couponCode.optional() }).strict(),
   setItem: z.object({ sku, qty: z.number().int().min(0).max(MAX_QTY) }).strict(),
   skuParam: z.object({ sku }).strict(),
-  merge: z.object({ items, couponCode: couponCode.optional() }).strict(),
+  merge: z.object({ items, couponCode: couponCode.optional(), mergeId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional() }).strict(),
   coupon: z.object({ code: couponCode }).strict(),
   wishlistAdd: z.object({ slug }).strict(),
   slugParam: z.object({ slug }).strict(),

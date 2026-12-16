@@ -71,6 +71,7 @@ describe("reviews", () => {
     expect(again.body.error.code).toBe("ALREADY_REVIEWED");
 
     const pub = await request(app).get(`/api/products/${SLUG}/reviews`);
+    expect(pub.headers["cache-control"]).toBe("public, no-cache");
     expect(pub.body.summary).toEqual({ average: 5, count: 1, distribution: { 5: 1, 4: 0, 3: 0, 2: 0, 1: 0 } });
     expect(pub.body.reviews[0]).toEqual({ id: expect.any(String), rating: 5, title: "Works!", body: "Hair fall reduced after three weeks of use.", authorName: "Ananya S.", verified: true, createdAt: expect.any(String) });
     expect(JSON.stringify(pub.body)).not.toMatch(/example\.com|Sharma/);
@@ -292,10 +293,12 @@ describe("contact form", () => {
     expect(outbox.find((m) => m.meta?.purpose === "contact-ack").to).toBe("ravi@example.com");
   });
 
+  // Script-shaped input is refused earlier by the security filter (see security-center tests); markup that
+  // gets through is still escaped.
   it("escapes message HTML in the support email", async () => {
-    await request(app).post("/api/contact").send({ ...message, message: "<img src=x onerror=alert(1)> please help" });
+    await request(app).post("/api/contact").send({ ...message, message: "<b>urgent</b> <a href=\"https://x.test\">link</a> please help" });
     await drainMailQueue();
-    expect(outbox.find((m) => m.meta?.purpose === "contact-support").html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+    expect(outbox.find((m) => m.meta?.purpose === "contact-support").html).toContain("&lt;b&gt;urgent&lt;/b&gt;");
   });
 
   it("quietly drops honeypot submissions and validates fields", async () => {

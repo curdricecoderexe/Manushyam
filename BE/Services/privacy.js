@@ -95,21 +95,23 @@ async function deleteAccount(userId) {
 
   const anonymizedOrders = await withTransaction(async (session) => {
     const opts = { session };
-    await Promise.all([
-      Address.deleteMany({ user: user._id }, opts),
-      Cart.deleteMany({ user: user._id }, opts),
-      Wishlist.deleteMany({ user: user._id }, opts),
-      Notification.deleteMany({ user: user._id }, opts),
-      Review.deleteMany({ user: user._id }, opts),
-      ChatMessage.deleteMany({ chat: { $in: chatIds } }, opts),
-      Chat.deleteMany({ customer: user._id }, opts),
-      RefreshToken.deleteMany({ user: user._id }, opts),
-      OtpChallenge.deleteMany({ $or: [{ user: user._id }, { email }] }, opts),
-      NewsletterSubscriber.deleteMany({ email }, opts),
-      ContactMessage.deleteMany({ email }, opts),
+    // One at a time: MongoDB doesn't support parallel operations inside a transaction (driver 7 refuses them).
+    const steps = [
+      () => Address.deleteMany({ user: user._id }, opts),
+      () => Cart.deleteMany({ user: user._id }, opts),
+      () => Wishlist.deleteMany({ user: user._id }, opts),
+      () => Notification.deleteMany({ user: user._id }, opts),
+      () => Review.deleteMany({ user: user._id }, opts),
+      () => ChatMessage.deleteMany({ chat: { $in: chatIds } }, opts),
+      () => Chat.deleteMany({ customer: user._id }, opts),
+      () => RefreshToken.deleteMany({ user: user._id }, opts),
+      () => OtpChallenge.deleteMany({ $or: [{ user: user._id }, { email }] }, opts),
+      () => NewsletterSubscriber.deleteMany({ email }, opts),
+      () => ContactMessage.deleteMany({ email }, opts),
       // The consent records stay as evidence, but no longer point at a person.
-      ConsentRecord.updateMany({ user: user._id }, { $unset: { user: "" } }, opts),
-    ]);
+      () => ConsentRecord.updateMany({ user: user._id }, { $unset: { user: "" } }, opts),
+    ];
+    for (const step of steps) await step();
 
     // GST invoices must be kept: strip who/where from the order, keeping city/state/PIN (place of supply).
     const { modifiedCount } = await Order.updateMany(

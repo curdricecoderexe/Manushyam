@@ -1,6 +1,6 @@
 require("dotenv").config();
 
-const { loadEnv } = require("./Config/env");
+const { loadEnv, configWarnings } = require("./Config/env");
 const { connectDB, disconnectDB } = require("./Config/db");
 const { ensureIndexes } = require("./Config/indexes");
 const { createApp } = require("./app");
@@ -10,6 +10,7 @@ const { razorpayConfigured, razorpayMode } = require("./Services/razorpay");
 
 async function start() {
   const env = loadEnv();
+  for (const warning of configWarnings(env)) logger.warn(warning);
   await connectDB(env.MONGODB_URI);
   await ensureIndexes();
 

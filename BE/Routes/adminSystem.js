@@ -31,10 +31,13 @@ function adminSystemRoutes() {
 
   router.get("/admin/users", ...admin, validate({ query: schemas.usersQuery }), users.listUsers);
   router.get("/admin/users/:id", ...admin, byId, users.getUser);
+  router.get("/admin/users/:id/orders", ...admin, byId, validate({ query: schemas.userOrdersQuery }), users.userOrders);
   router.post("/admin/users", ...admin, write, validate({ body: schemas.userCreate }), users.createUser);
   router.patch("/admin/users/:id", ...admin, write, byId, validate({ body: schemas.userUpdate }), users.updateUser);
   router.delete("/admin/users/:id", ...admin, write, byId, validate({ query: schemas.userDeleteQuery }), users.deleteUser);
   router.post("/admin/users/:id/restore", ...admin, write, byId, users.restoreUser);
+  router.post("/admin/users/:id/block", ...admin, write, byId, validate({ body: schemas.userBlock }), users.blockUser);
+  router.post("/admin/users/:id/unblock", ...admin, write, byId, users.unblockUser);
 
   router.get("/appearance", system.publicAppearance);
   router.get("/admin/appearance", ...admin, system.getAppearanceAdmin);

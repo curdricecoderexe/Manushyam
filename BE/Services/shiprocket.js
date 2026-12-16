@@ -210,13 +210,27 @@ function orderPayload(order, packaging) {
   };
 }
 
+// Sends the order to Shiprocket ("push") without assigning a courier. Returns the shipment fields to save.
+async function createOrder(order, packaging) {
+  const created = await request("POST", "/orders/create/adhoc", orderPayload(order, packaging));
+  if (!created?.shipment_id) throw new AppError(502, "SHIPPING_PROVIDER_ERROR", providerMessage(created) || "Shiprocket didn’t create the shipment.");
+  return {
+    shiprocketOrderId: String(created.order_id),
+    shipmentId: String(created.shipment_id),
+    box: packaging.box,
+    weightGrams: packaging.weightGrams,
+    volumetricWeightGrams: packaging.volumetricWeightGrams,
+    ...(created.awb_code ? { awb: String(created.awb_code), courier: created.courier_name ?? null } : {}),
+  };
+}
+
 const alreadyDone = (err) => /already/i.test(String(err?.message ?? ""));
 
 // On "packed": create the Shiprocket order, assign an AWB, schedule the pickup and fetch the label.
 // Each finished step is handed to `save` straight away, so a failure (or a crash) part-way never
 // repeats a step that already happened at Shiprocket — a retry carries on from where it stopped.
 // Pickup and label problems don't fail the booking; they're reported as `warning` and retried later.
-async function createShipment(order, { packaging, save = async () => {} }) {
+async function createShipment(order, { packaging, courierId, save = async () => {} }) {
   const env = getEnv();
   const result = { ...(order.toObject().shipment ?? {}) };
   const step = async (fields) => {
@@ -225,27 +239,11 @@ async function createShipment(order, { packaging, save = async () => {} }) {
   };
 
   if (!result.shipmentId) {
-    const created = await request("POST", "/orders/create/adhoc", orderPayload(order, packaging));
-    if (!created?.shipment_id) throw new AppError(502, "SHIPPING_PROVIDER_ERROR", providerMessage(created) || "Shiprocket didn’t create the shipment.");
-    await step({
-      shiprocketOrderId: String(created.order_id),
-      shipmentId: String(created.shipment_id),
-      box: packaging.box,
-      weightGrams: packaging.weightGrams,
-      volumetricWeightGrams: packaging.volumetricWeightGrams,
-      bookedAt: new Date(),
-      ...(created.awb_code ? { awb: String(created.awb_code), courier: created.courier_name ?? null } : {}),
-    });
+    await step({ ...(await createOrder(order, packaging)), bookedAt: new Date() });
   }
 
   if (!result.awb) {
-    const assigned = await request("POST", "/courier/assign/awb", { shipment_id: result.shipmentId, ...(env.SHIPROCKET_COURIER_ID ? { courier_id: Number(env.SHIPROCKET_COURIER_ID) } : {}) });
-    const data = assigned?.response?.data ?? {};
-    if (!data.awb_code) {
-      const reason = data.awb_assign_error || providerMessage(assigned) || "No courier could be assigned yet.";
-      throw new AppError(502, "SHIPPING_PROVIDER_ERROR", String(reason));
-    }
-    await step({ awb: String(data.awb_code), courier: data.courier_name ?? null, courierId: data.courier_company_id ? String(data.courier_company_id) : null, trackingUrl: `https://shiprocket.co/tracking/${encodeURIComponent(data.awb_code)}` });
+    await step(await assignAwb(result.shipmentId, { courierId: courierId ?? env.SHIPROCKET_COURIER_ID }));
   }
 
   const warnings = [];
@@ -288,6 +286,158 @@ async function generateManifest({ shipmentId, shiprocketOrderId }) {
   }
   const printed = await request("POST", "/manifests/print", { order_ids: [shiprocketOrderId] });
   return httpsUrl(printed?.manifest_url);
+}
+
+// Re-sends the order (address, items, box, weight) to Shiprocket. Only possible before an AWB is assigned.
+async function updateOrder(order, packaging) {
+  await request("POST", "/orders/update/adhoc", orderPayload(order, packaging));
+}
+
+// Every courier that can take this shipment, with its rate and ETA, cheapest first.
+async function courierRates({ pincode, weightGrams, cod, declaredValuePaise, box }) {
+  const env = getEnv();
+  const qs = new URLSearchParams({
+    pickup_postcode: env.SHIPROCKET_PICKUP_PIN,
+    delivery_postcode: pincode,
+    weight: String(Math.max(0.1, Math.round(weightGrams) / 1000)),
+    cod: cod ? "1" : "0",
+    ...(declaredValuePaise ? { declared_value: String(rupees(declaredValuePaise)) } : {}),
+    ...(box ? { length: String(box.lengthCm), breadth: String(box.breadthCm), height: String(box.heightCm) } : {}),
+  });
+  const data = await request("GET", `/courier/serviceability/?${qs}`);
+  const recommended = data?.data?.recommended_courier_company_id;
+  return (data?.data?.available_courier_companies ?? [])
+    .map((c) => ({
+      id: String(c.courier_company_id),
+      name: c.courier_name,
+      rate: Math.round(Number(c.rate ?? c.freight_charge ?? 0) * 100),
+      etaDays: Number(c.estimated_delivery_days) || null,
+      etd: c.etd ?? null,
+      cod: Number(c.cod) === 1,
+      rating: c.rating !== undefined ? Number(c.rating) : null,
+      surface: c.is_surface === true || c.mode === 0,
+      recommended: recommended !== undefined && c.courier_company_id === recommended,
+    }))
+    .sort((a, b) => a.rate - b.rate);
+}
+
+// Assigns a courier (a specific one, or Shiprocket's choice) and returns the AWB fields.
+async function assignAwb(shipmentId, { courierId, isReturn = false } = {}) {
+  const assigned = await request("POST", "/courier/assign/awb", { shipment_id: shipmentId, ...(courierId ? { courier_id: Number(courierId) } : {}), ...(isReturn ? { is_return: 1 } : {}) });
+  const data = assigned?.response?.data ?? {};
+  if (!data.awb_code) {
+    const reason = data.awb_assign_error || providerMessage(assigned) || "No courier could be assigned yet.";
+    throw new AppError(502, "SHIPPING_PROVIDER_ERROR", String(reason));
+  }
+  return { awb: String(data.awb_code), courier: data.courier_name ?? null, courierId: data.courier_company_id ? String(data.courier_company_id) : null, trackingUrl: `https://shiprocket.co/tracking/${encodeURIComponent(data.awb_code)}` };
+}
+
+// Releases the AWB (the Shiprocket order stays), so another courier can be assigned.
+async function cancelAwb(awb) {
+  await request("POST", "/orders/cancel/shipment/awbs", { awbs: [String(awb)] });
+}
+
+// Pickup request for a shipment, on a given day ("YYYY-MM-DD") or the next available one.
+async function schedulePickup(shipmentId, date) {
+  try {
+    const pickup = await request("POST", "/courier/generate/pickup", { shipment_id: [shipmentId], ...(date ? { pickup_date: [date] } : {}) });
+    const when = pickup?.response?.pickup_scheduled_date;
+    return { pickupScheduledAt: new Date(), pickupDate: when ? String(when) : date ?? null };
+  } catch (err) {
+    if (alreadyDone(err)) return { pickupScheduledAt: new Date() };
+    throw err;
+  }
+}
+
+async function generateLabel(shipmentId) {
+  const label = await request("POST", "/courier/generate/label", { shipment_id: [shipmentId] });
+  const url = httpsUrl(label?.label_url);
+  if (!url) throw new AppError(502, "SHIPPING_PROVIDER_ERROR", providerMessage(label) || "The label isn’t ready yet. Try again in a minute.");
+  return url;
+}
+
+// Shiprocket's own invoice PDF (our GST invoice is separate).
+async function printInvoice(shiprocketOrderId) {
+  const data = await request("POST", "/orders/print/invoice", { ids: [String(shiprocketOrderId)] });
+  const url = httpsUrl(data?.invoice_url);
+  if (!url) throw new AppError(502, "SHIPPING_PROVIDER_ERROR", providerMessage(data) || "Shiprocket didn’t return an invoice.");
+  return url;
+}
+
+// Answer to a failed delivery attempt (NDR): try again, or send the parcel back.
+async function ndrAction(awb, { action, comments, phone, address }) {
+  await request("POST", `/ndr/${encodeURIComponent(awb)}/action`, {
+    action,
+    comments: comments || (action === "re-attempt" ? "Please re-attempt delivery" : "Return to origin"),
+    ...(phone ? { phone: mobile(phone) } : {}),
+    ...(address ? { address1: address } : {}),
+  });
+}
+
+// The pickup addresses saved in Shiprocket (Settings → Pickup addresses).
+async function pickupLocations() {
+  const data = await request("GET", "/settings/company/pickup");
+  return (data?.data?.shipping_address ?? []).map((p) => ({
+    name: p.pickup_location,
+    contact: p.name,
+    email: p.email,
+    phone: p.phone,
+    address: p.address,
+    address2: p.address_2,
+    city: p.city,
+    state: p.state,
+    pincode: String(p.pin_code ?? ""),
+    primary: Number(p.is_primary_location) === 1,
+  }));
+}
+
+// Reverse pickup: the courier collects the parcel from the customer and brings it to our warehouse.
+async function createReturn(order, { warehouse, packaging, items, reason }) {
+  const env = getEnv();
+  const a = order.address;
+  const [first, ...rest] = String(a.fullName || "Customer").trim().split(/\s+/);
+  const [wFirst, ...wRest] = String(warehouse.contact || "ManushyaM").trim().split(/\s+/);
+  const lines = items.map((it) => {
+    const src = order.items.find((i) => i.sku === it.sku);
+    return { name: src.variantLabel ? `${src.name} (${src.variantLabel})`.slice(0, 200) : src.name, sku: src.sku, units: it.qty, selling_price: rupees(src.price), discount: 0, qc_enable: false };
+  });
+  const subtotal = items.reduce((sum, it) => sum + order.items.find((i) => i.sku === it.sku).price * it.qty, 0);
+  const created = await request("POST", "/orders/create/return", {
+    order_id: `${order.orderNumber}-R`,
+    order_date: istStamp(new Date()),
+    ...(env.SHIPROCKET_CHANNEL_ID ? { channel_id: Number(env.SHIPROCKET_CHANNEL_ID) } : {}),
+    pickup_customer_name: first,
+    pickup_last_name: rest.join(" "),
+    pickup_address: a.line1,
+    pickup_address_2: [a.line2, a.landmark].filter(Boolean).join(", "),
+    pickup_city: a.city,
+    pickup_state: a.state,
+    pickup_country: "India",
+    pickup_pincode: a.pincode,
+    pickup_email: order.email,
+    pickup_phone: mobile(a.phone),
+    shipping_customer_name: wFirst,
+    shipping_last_name: wRest.join(" "),
+    shipping_address: warehouse.address,
+    shipping_address_2: warehouse.address2 ?? "",
+    shipping_city: warehouse.city,
+    shipping_state: warehouse.state,
+    shipping_country: "India",
+    shipping_pincode: warehouse.pincode,
+    shipping_email: warehouse.email,
+    shipping_phone: mobile(warehouse.phone),
+    order_items: lines,
+    payment_method: "Prepaid",
+    total_discount: 0,
+    sub_total: rupees(subtotal),
+    length: packaging.box.lengthCm,
+    breadth: packaging.box.breadthCm,
+    height: packaging.box.heightCm,
+    weight: Math.max(0.1, Math.round(packaging.weightGrams) / 1000),
+    ...(reason ? { return_reason: reason.slice(0, 100) } : {}),
+  });
+  if (!created?.shipment_id) throw new AppError(502, "SHIPPING_PROVIDER_ERROR", providerMessage(created) || "Shiprocket didn’t create the return.");
+  return { shiprocketOrderId: String(created.order_id), shipmentId: String(created.shipment_id) };
 }
 
 async function trackAwb(awb) {
@@ -341,6 +491,17 @@ module.exports = {
   resetShiprocketCache,
   checkServiceability,
   createShipment,
+  createOrder,
+  updateOrder,
+  courierRates,
+  assignAwb,
+  cancelAwb,
+  schedulePickup,
+  generateLabel,
+  printInvoice,
+  ndrAction,
+  pickupLocations,
+  createReturn,
   cancelShipment,
   generateManifest,
   trackAwb,

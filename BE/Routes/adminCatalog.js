@@ -28,10 +28,13 @@ function adminCatalogRoutes() {
 
   // Products & stock: staff and admins (staff never see cost/supplier fields).
   router.get("/products", ...staff, validate({ query: schemas.adminListQuery }), ctrl.listProducts);
+  // Registered before /products/:id so "check" isn't read as an id.
+  router.get("/products/check", ...staff, validate({ query: schemas.productCheckQuery }), ctrl.checkProduct);
   router.get("/products/:id", ...staff, byId, ctrl.getProduct);
   router.post("/products", ...staff, write, validate({ body: schemas.productCreate }), ctrl.createProduct);
   router.patch("/products/:id", ...staff, write, byId, validate({ body: schemas.productUpdate }), ctrl.updateProduct);
   router.patch("/products/:id/stock", ...staff, write, byId, validate({ body: schemas.stockUpdate }), ctrl.updateStock);
+  router.get("/products/:id/movements", ...staff, byId, validate({ query: schemas.movementsQuery }), ctrl.listMovements);
   router.delete("/products/:id", ...admin, write, byId, ctrl.archiveProduct);
   router.post("/uploads", ...staff, write, parseUpload, ctrl.upload);
 

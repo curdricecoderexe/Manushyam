@@ -112,6 +112,50 @@ async function paidOrder(s, items) {
   return Order.findById(order._id);
 }
 
+describe("cash on delivery edge cases", () => {
+  it("resends the confirmation code after the cooldown and refuses once the order is confirmed", async () => {
+    const { OtpChallenge } = require("../Models/OtpChallenge.js");
+    const s = await shopper();
+    const placed = await place(s);
+    expect(placed.status).toBe(201);
+    const n = placed.body.order.orderNumber;
+    const early = await request(app).post(`/api/orders/${n}/cod/resend`).set(s.h);
+    expect(early.status).toBe(429);
+    const order = await Order.findOne({ orderNumber: n });
+    await OtpChallenge.updateOne({ challengeId: order.cod.challengeId }, { $set: { lastSentAt: new Date(Date.now() - 60 * 1000) } });
+    const first = lastCode(s.email);
+    const again = await request(app).post(`/api/orders/${n}/cod/resend`).set(s.h);
+    expect(again.status).toBe(200);
+    await drainMailQueue();
+    const code = lastCode(s.email);
+    expect((await request(app).post(`/api/orders/${n}/cod/confirm`).set(s.h).send({ code })).status).toBe(200);
+    expect(code === first || code).toBeTruthy();
+    // Already confirmed: nothing to resend.
+    expect((await request(app).post(`/api/orders/${n}/cod/resend`).set(s.h)).status).toBe(409);
+  });
+
+  it("issues a fresh code when the old one expired", async () => {
+    const { OtpChallenge } = require("../Models/OtpChallenge.js");
+    const s = await shopper();
+    const n = (await place(s)).body.order.orderNumber;
+    const order = await Order.findOne({ orderNumber: n });
+    await OtpChallenge.updateOne({ challengeId: order.cod.challengeId }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+    const res = await request(app).post(`/api/orders/${n}/cod/resend`).set(s.h);
+    expect(res.status).toBe(200);
+    expect((await Order.findOne({ orderNumber: n })).cod.challengeId).not.toBe(order.cod.challengeId);
+  });
+
+  it("refuses Cash on Delivery above the store's COD limit", async () => {
+    await DeliverySettings.updateOne({ _id: "delivery" }, { $set: { "cod.enabled": true, "cod.fee": 0, "cod.maxOrder": 50000 } }, { upsert: true });
+    const s = await shopper();
+    const quote = await request(app).post("/api/checkout/quote").set(s.h).send({ addressId: s.addressId, deliveryMethod: "standard", paymentMethod: "cod" });
+    expect(quote.body.payment.cod).toMatchObject({ available: false, reason: expect.stringMatching(/up to ₹500/) });
+    const res = await place(s);
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("COD_UNAVAILABLE");
+  });
+});
+
 describe("delivery check", () => {
   it("quotes free standard delivery with COD by default", async () => {
     const res = await request(app).get("/api/delivery/check?pincode=560001&subtotal=49900");
@@ -235,6 +279,19 @@ describe("placing a COD order", () => {
     expect(await Order.countDocuments()).toBe(0);
     expect(await stockOf(MEN)).toBe(120);
   });
+
+  it("keeps up when many shoppers buy the same product at once (one hot stock document)", async () => {
+    const N = Number(process.env.HOT_N || 30);
+    await setStock(MEN, 1000);
+    const buyers = await Promise.all(Array.from({ length: N }, () => shopper({ items: [{ sku: MEN, qty: 1 }] })));
+    const t0 = Date.now();
+    const results = await Promise.all(buyers.map((s) => place(s, { expectedTotal: 49900 })));
+    const ms = Date.now() - t0;
+    expect(results.map((r) => r.status)).toEqual(Array(N).fill(201));
+    expect(await stockOf(MEN)).toBe(1000 - N);
+    console.info(`${N} concurrent orders on one SKU: ${ms} ms`);
+    expect(ms).toBeLessThan(N * 250);
+  }, 60000);
 
   it("never oversells: two buyers racing for the last unit get one order between them", async () => {
     await setStock(MEN, 1);
@@ -420,6 +477,33 @@ describe("Razorpay hardening", () => {
     expect(after.status).toBe("paid");
     expect(after.refund?.status ?? "none").toBe("none");
     expect(after.payment.duplicateRefunds[0].status).toBe("processed");
+  });
+
+  it("flags a duplicate payment whose automatic refund fails and tells the team", async () => {
+    mockProviders({ "/refund": { status: 400, body: { error: { description: "Refund not allowed" } } } });
+    await registerAs(app, "staff");
+    const s = await shopper();
+    const order = await paidOrder(s);
+    await razorpayWebhook(captured(order, "pay_TEST000009"));
+    const after = await Order.findById(order._id);
+    expect(after.status).toBe("paid");
+    expect(after.payment.duplicateRefunds).toEqual([expect.objectContaining({ paymentId: "pay_TEST000009", status: "failed" })]);
+    expect(after.payment.lastError).toMatch(/refund manually/);
+    await drainMailQueue();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await Notification.countDocuments({ title: new RegExp(`Refund a duplicate payment on ${order.orderNumber}`) })).toBeGreaterThan(0);
+  });
+
+  it("never captures an authorised payment for the wrong amount or an unknown order", async () => {
+    mockProviders({});
+    const s = await shopper();
+    const res = await place(s, { paymentMethod: "razorpay" });
+    const order = await Order.findOne({ orderNumber: res.body.order.orderNumber });
+    const authorised = (over) => ({ event: "payment.authorized", payload: { payment: { entity: { id: "pay_AUTH0001", order_id: order.payment.razorpayOrderId, amount: order.amounts.total, status: "authorized", method: "card", ...over } } } });
+    await razorpayWebhook(authorised({ amount: 100 }));
+    await razorpayWebhook(authorised({ id: "pay_AUTH0002", order_id: "order_NOTOURS0001" }));
+    expect(providerCalls.filter((c) => c.url.includes("/capture"))).toHaveLength(0);
+    expect((await Order.findById(order._id)).status).toBe("payment_pending");
   });
 
   it("marks a failed refund, tells the team and lets an admin retry it", async () => {

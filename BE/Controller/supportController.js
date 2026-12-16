@@ -2,6 +2,11 @@ const { Notification } = require("../Models/Notification");
 const { Chat } = require("../Models/Chat");
 const chat = require("../Services/chat");
 const { emit, userRoom } = require("../Services/realtime");
+const { User } = require("../Models/User");
+const { Address } = require("../Models/Address");
+const { Cart, Wishlist } = require("../Models/Cart");
+const { Product } = require("../Models/Product");
+const { ordersPage, cartView, statsFor } = require("./adminUserController");
 const { AppError } = require("../Utils/AppError");
 
 // --- Notifications (always scoped to the signed-in user) ---------------------------------------
@@ -105,4 +110,53 @@ async function allChats(req, res) {
   res.json({ chats: list.map((c) => chat.chatView(c, req.user)), page, pages: Math.max(1, Math.ceil(total / 30)), total });
 }
 
-module.exports = { listNotifications, markNotificationRead, markAllRead, openChat, myChats, getChat, chatMessages, sendMessage, closeChat, reopenChat, readChat, queue, myActive, acceptChat, allChats };
+// --- Chat: the customer behind a conversation (staff and admins) ------------------------------
+// Only for someone who may open the chat itself (staff: the queue and their own chats; admins: any),
+// so an agent can answer "where is my order?" without leaving the desk. No security data (IPs,
+// sessions, sign-in failures): that stays on the admin-only user profile.
+
+async function customerOfChat(req) {
+  const c = await chat.loadChat(req.params.id, req.user);
+  const id = c.customer?._id;
+  const user = id ? await User.findById(id) : null;
+  if (!user || user.anonymizedAt) throw AppError.notFound("This customer's account no longer exists");
+  return user;
+}
+
+async function chatCustomer(req, res) {
+  const user = await customerOfChat(req);
+  const id = user._id;
+  const [stats, orders, addresses, cart, wishlist] = await Promise.all([
+    statsFor([id]),
+    ordersPage(id, { page: 1 }),
+    Address.find({ user: id }).sort({ isDefault: -1, createdAt: -1 }).limit(20),
+    Cart.findOne({ user: id }).lean(),
+    Wishlist.findOne({ user: id }).lean(),
+  ]);
+  const wishProducts = wishlist?.products?.length ? await Product.find({ _id: { $in: wishlist.products.slice(0, 50) } }) : [];
+  const st = stats.get(String(id)) ?? {};
+  res.set("Cache-Control", "no-store");
+  res.json({
+    customer: {
+      ...user.toPublic(),
+      lastLoginAt: user.lastLoginAt ?? null,
+      status: user.deletedAt ? "deleted" : user.blockedAt ? "blocked" : user.isActive === false ? "inactive" : "active",
+    },
+    stats: { orders: st.orders ?? 0, spent: st.spent ?? 0, lastOrderAt: st.lastOrderAt ?? null },
+    orders,
+    cart: await cartView(cart, id),
+    addresses: addresses.map((a) => a.toPublic()),
+    wishlist: wishProducts.map((p) => {
+      const card = p.toCard();
+      return { id: card.id, slug: card.slug, name: card.name, image: card.image, price: card.price, inStock: card.inStock, status: p.status };
+    }),
+  });
+}
+
+async function chatCustomerOrders(req, res) {
+  const user = await customerOfChat(req);
+  res.set("Cache-Control", "no-store");
+  res.json(await ordersPage(user._id, req.validatedQuery));
+}
+
+module.exports = { listNotifications, markNotificationRead, markAllRead, openChat, myChats, getChat, chatMessages, sendMessage, closeChat, reopenChat, readChat, queue, myActive, acceptChat, allChats, chatCustomer, chatCustomerOrders };

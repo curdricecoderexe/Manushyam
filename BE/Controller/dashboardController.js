@@ -1,19 +1,14 @@
 const { Order } = require("../Models/Order");
-const { Product } = require("../Models/Product");
+const { Product, stockLevel, CRITICAL_STOCK, DEFAULT_LOW_STOCK } = require("../Models/Product");
 const { Chat } = require("../Models/Chat");
 
 const TZ = "Asia/Kolkata";
 const DAYS = 7;
-// Variant stock levels (per SKU): out = 0, critical 1–5, low 6–20, healthy above that.
-const CRITICAL = 5;
-const LOW = 20;
-
-function levelOf(stock) {
-  if (stock <= 0) return "out";
-  if (stock <= CRITICAL) return "critical";
-  if (stock <= LOW) return "low";
-  return "healthy";
-}
+// Variant stock levels (per SKU): out = 0, critical ≤ 5, low ≤ the variant's own alert level
+// (default 20), healthy above that — see stockLevel() in Models/Product.js.
+const CRITICAL = CRITICAL_STOCK;
+const LOW = DEFAULT_LOW_STOCK;
+const levelOf = (stock, lowStockThreshold) => stockLevel({ stock, lowStockThreshold });
 
 // "YYYY-MM-DD" for a date in India time.
 function istDay(date) {
@@ -42,7 +37,7 @@ async function dashboard(req, res) {
         },
       },
     ]),
-    Product.find({ status: { $ne: "archived" } }).select("name slug status variants.sku variants.label variants.stock"),
+    Product.find({ status: { $ne: "archived" } }).select("name slug status variants.sku variants.label variants.stock variants.lowStockThreshold"),
     Order.countDocuments({ $or: [{ "shipment.error": { $exists: true, $nin: [null, ""] }, status: "packed" }, ...(isAdmin ? [{ "refund.status": { $in: ["requested", "failed"] } }] : [])] }),
     Chat.aggregate([{ $match: { status: { $in: ["pending", "active"] } } }, { $group: { _id: { status: "$status", mine: { $eq: ["$assignedTo", { $toObjectId: req.user.id }] } }, n: { $sum: 1 } } }]),
   ]);
@@ -55,9 +50,9 @@ async function dashboard(req, res) {
   const watch = [];
   for (const p of products) {
     for (const v of p.variants) {
-      const level = levelOf(v.stock);
+      const level = levelOf(v.stock, v.lowStockThreshold);
       stock[level] += 1;
-      if (level !== "healthy") watch.push({ productId: String(p._id), name: p.name, slug: p.slug, sku: v.sku, label: v.label, stock: v.stock, level, status: p.status });
+      if (level !== "healthy") watch.push({ productId: String(p._id), name: p.name, slug: p.slug, sku: v.sku, label: v.label, stock: v.stock, lowStockThreshold: v.lowStockThreshold ?? LOW, level, status: p.status });
     }
   }
   watch.sort((a, b) => a.stock - b.stock);

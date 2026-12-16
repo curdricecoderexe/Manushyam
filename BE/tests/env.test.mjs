@@ -3,7 +3,7 @@ import { createRequire } from "module";
 import { testEnvVars } from "./helpers.mjs";
 
 const require = createRequire(import.meta.url);
-const { loadEnv } = require("../Config/env.js");
+const { loadEnv, configWarnings } = require("../Config/env.js");
 
 describe("loadEnv", () => {
   it("parses a valid configuration and derives helpers", () => {
@@ -47,5 +47,14 @@ describe("loadEnv", () => {
     expect(() => loadEnv(prod)).toThrow(/test key in production/);
     expect(loadEnv({ ...prod, RAZORPAY_ALLOW_TEST_MODE: "true" }).RAZORPAY_KEY_ID).toBe("rzp_test_abc123");
     expect(loadEnv({ ...prod, RAZORPAY_KEY_ID: "rzp_live_abc123" }).isProd).toBe(true);
+  });
+});
+
+describe("configWarnings", () => {
+  it("flags an SRV connection string in production only", () => {
+    const srv = "mongodb+srv://shop.abc12.mongodb.net/manushyam";
+    expect(configWarnings({ isProd: true, MONGODB_URI: srv })).toEqual([expect.stringMatching(/GHSA-qmhq-mh7j-xr7c/)]);
+    expect(configWarnings({ isProd: true, MONGODB_URI: "mongodb://a:27017,b:27017/manushyam?replicaSet=rs0&tls=true" })).toEqual([]);
+    expect(configWarnings({ isProd: false, MONGODB_URI: srv })).toEqual([]);
   });
 });

@@ -7,6 +7,8 @@ function hasOperatorKey(value, depth = 0) {
 
 function rejectMongoOperators(req, res, next) {
   if (hasOperatorKey(req.body) || hasOperatorKey(req.query) || hasOperatorKey(req.params)) {
+    // Required lazily: the security service loads models, and this module is used by plain helpers too.
+    require("../Services/security").recordEvent(req, { type: "threat.nosqli", severity: "high", details: { rule: "operator-key" } });
     return res.status(400).json({
       error: { code: "INVALID_INPUT", message: "Request contains disallowed keys", requestId: req.id },
     });
