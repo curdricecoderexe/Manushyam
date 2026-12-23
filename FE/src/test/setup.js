@@ -29,3 +29,10 @@ window.scrollTo = () => {};
 window.matchMedia =
   window.matchMedia ||
   ((query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
+globalThis.ResizeObserver =
+  globalThis.ResizeObserver ||
+  class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };

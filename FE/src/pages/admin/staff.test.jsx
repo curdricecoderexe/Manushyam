@@ -109,6 +109,7 @@ function ordersApi(user, { order = adminOrder(), shiprocket = false } = {}) {
         state.order = { ...state.order, status: body.status, ...(body.shipment ? { shipment: { ...state.order.shipment, ...body.shipment } } : {}), history: [...state.order.history, { status: body.status, at: "2026-10-04T11:00:00Z", source: user.role }] };
         return [200, { order: state.order }];
       },
+      "POST /api/admin/orders/o1/refund/challenge": () => [200, { challengeId: "ch1", email: "a•••@example.com", expiresIn: 600 }],
       "POST /api/admin/orders/o1/refund": (body) => {
         state.order = { ...state.order, status: "refunded", refund: { status: "processed", amount: body.amount, reference: body.reference } };
         return [200, { order: state.order }];
@@ -129,7 +130,7 @@ describe("orders", () => {
 
     await user.click(await screen.findByRole("button", { name: "MM261004-7KQ2X" }));
     const panel = await screen.findByRole("dialog", { name: "Order MM261004-7KQ2X" });
-    expect(within(panel).getByRole("link", { name: /Google Maps/ })).toHaveAttribute("href", expect.stringContaining("12%20MG%20Road"));
+    expect(within(panel).getByRole("link", { name: /Open in Maps/ })).toHaveAttribute("href", expect.stringContaining("12%20MG%20Road"));
     // Staff can't cancel or refund.
     expect(within(panel).queryByRole("button", { name: "Cancel order" })).not.toBeInTheDocument();
     expect(within(panel).queryByRole("button", { name: "Refund" })).not.toBeInTheDocument();
@@ -163,8 +164,12 @@ describe("orders", () => {
     await user.clear(within(form).getByLabelText("Amount (₹)"));
     await user.type(within(form).getByLabelText("Amount (₹)"), "499");
     await user.type(within(form).getByLabelText(/Bank \/ UPI reference/), "UPI-778899");
-    await user.click(within(form).getByRole("button", { name: "Record refund" }));
-    await waitFor(() => expect(fake.calls.find((c) => c.path === "/api/admin/orders/o1/refund")?.body).toEqual({ amount: 49900, reference: "UPI-778899" }));
+    await user.click(within(form).getByRole("button", { name: "Email a code to continue" }));
+    await waitFor(() => expect(fake.calls.find((c) => c.path === "/api/admin/orders/o1/refund/challenge")?.body).toEqual({ amount: 49900 }));
+    const confirm = await within(panel).findByRole("form", { name: "Confirm refund" });
+    await user.type(within(confirm).getByLabelText(/Code/), "123456");
+    await user.click(within(confirm).getByRole("button", { name: "Confirm refund" }));
+    await waitFor(() => expect(fake.calls.find((c) => c.path === "/api/admin/orders/o1/refund")?.body).toEqual({ amount: 49900, reference: "UPI-778899", challengeId: "ch1", code: "123456" }));
   });
 });
 

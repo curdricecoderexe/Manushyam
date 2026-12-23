@@ -45,7 +45,7 @@ describe("product editor live preview", () => {
     expect(within(preview).getByText("Out of stock")).toBeInTheDocument();
     expect(within(preview).getByText("/solutions/neem-scalp-oil")).toBeInTheDocument();
 
-    await user.click(within(preview).getByRole("button", { name: "Listing card" }));
+    await user.click(within(preview).getByRole("button", { name: "Card" }));
     expect(within(preview).getByRole("heading", { name: "Neem Scalp Oil" }).tagName).toBe("H3");
     expect(within(preview).getByText("For Men")).toBeInTheDocument();
     // Types ~70 characters key by key; give it room when the whole suite runs in parallel.
