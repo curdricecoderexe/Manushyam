@@ -14,6 +14,8 @@ const couponSchema = new mongoose.Schema(
     startsAt: Date,
     endsAt: Date,
     usageLimit: { type: Number, min: 1, validate: Number.isInteger }, // total uses; empty = unlimited
+    // Only for a customer's first order: one with no earlier order that wasn't cancelled.
+    firstOrderOnly: { type: Boolean, default: false },
     // Counts pending + confirmed redemptions; changed only with atomic $inc so the cap can't be overshot.
     usedCount: { type: Number, default: 0, min: 0 },
     isActive: { type: Boolean, default: true },

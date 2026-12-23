@@ -28,7 +28,7 @@ async function respond(res, cart, userId, status = 200) {
     const addedAt = new Map(cart.items.map((i) => [i.sku, i.addedAt]));
     cart.items = priced.items.map((i) => ({ ...i, addedAt: addedAt.get(i.sku) }));
   }
-  if (priced.coupon && !priced.coupon.applied && ["INVALID", "EXPIRED", "USED_UP", "ALREADY_USED"].includes(priced.coupon.reason)) cart.couponCode = undefined;
+  if (priced.coupon && !priced.coupon.applied && ["INVALID", "EXPIRED", "USED_UP", "ALREADY_USED", "FIRST_ORDER_ONLY"].includes(priced.coupon.reason)) cart.couponCode = undefined;
   if (cart.isNew || cart.isModified()) await cart.save();
   res.status(status).json({ cart: priced });
 }

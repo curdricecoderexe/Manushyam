@@ -18,6 +18,7 @@ const couponFields = {
   startsAt: z.coerce.date().optional(),
   endsAt: z.coerce.date().optional(),
   usageLimit: z.number().int().min(1).max(1_000_000).optional(),
+  firstOrderOnly: z.boolean().optional(),
   isActive: z.boolean().optional(),
 };
 

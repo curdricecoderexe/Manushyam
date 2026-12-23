@@ -8,6 +8,7 @@ const require = createRequire(import.meta.url);
 const { Product } = require("../Models/Product.js");
 const { Cart } = require("../Models/Cart.js");
 const { Coupon, CouponRedemption } = require("../Models/Coupon.js");
+const { Order } = require("../Models/Order.js");
 const { seedCatalog } = require("../Services/seed.js");
 const coupons = require("../Services/coupons.js");
 
@@ -99,6 +100,22 @@ describe("coupons", () => {
 
   it("never discounts more than the subtotal", () => {
     expect(coupons.evaluateCoupon({ isActive: true, type: "flat", value: 99999, usedCount: 0 }, { subtotal: 49900 }).discount).toBe(49900);
+  });
+
+  it("limits a first-order coupon to customers with no earlier order except cancelled ones", async () => {
+    await make({ code: "WELCOME10", firstOrderOnly: true });
+    const { user } = await registerUser(app);
+    const order = (status) => Order.collection.insertOne({ orderNumber: `T-${status}`, user: new mongoose.Types.ObjectId(user.id), status, createdAt: new Date() });
+    const reserve = () => coupons.reserveCoupon({ code: "WELCOME10", userId: user.id, subtotal: 49900 });
+
+    await order("cancelled");
+    const first = await reserve();
+    expect(first.discount).toBe(4990);
+    await coupons.releaseRedemption(first._id);
+
+    await order("delivered");
+    await expect(reserve()).rejects.toMatchObject({ code: "COUPON_FIRST_ORDER_ONLY" });
+    expect(coupons.evaluateCoupon({ isActive: true, firstOrderOnly: true, type: "percent", value: 10, usedCount: 0 }, { subtotal: 49900, hasOrdered: true }).reason).toBe("FIRST_ORDER_ONLY");
   });
 
   it("lets one customer reserve a code once, even with simultaneous requests", async () => {

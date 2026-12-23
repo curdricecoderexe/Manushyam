@@ -25,7 +25,8 @@ const fromDateInput = (d, endOfDay) => (d ? new Date(`${d}T${endOfDay ? "23:59:5
 
 function describe(c) {
   const off = c.type === "percent" ? `${c.value}% off${c.maxDiscount ? ` (up to ${formatPaise(c.maxDiscount)})` : ""}` : `${formatPaise(c.value)} off`;
-  return c.minOrder ? `${off} · min ${formatPaise(c.minOrder)}` : off;
+  const text = c.minOrder ? `${off} · min ${formatPaise(c.minOrder)}` : off;
+  return c.firstOrderOnly ? `${text} · first order` : text;
 }
 
 function couponState(c, now = Date.now()) {
@@ -49,6 +50,7 @@ function CouponForm({ coupon, onSaved }) {
     startsAt: toDateInput(coupon?.startsAt),
     endsAt: toDateInput(coupon?.endsAt),
     usageLimit: coupon?.usageLimit ? String(coupon.usageLimit) : "",
+    firstOrderOnly: coupon?.firstOrderOnly ?? false,
   }));
   const [errors, setErrors] = useState({});
   const [error, setError] = useState("");
@@ -70,6 +72,7 @@ function CouponForm({ coupon, onSaved }) {
       startsAt: fromDateInput(v.startsAt),
       endsAt: fromDateInput(v.endsAt, true),
       usageLimit: v.usageLimit ? Number(v.usageLimit) : undefined,
+      firstOrderOnly: v.firstOrderOnly,
     };
     try {
       const res = await api(editing ? `/api/admin/coupons/${coupon.id}` : "/api/admin/coupons", { method: editing ? "PATCH" : "POST", body: JSON.parse(JSON.stringify(body)) });
@@ -81,41 +84,42 @@ function CouponForm({ coupon, onSaved }) {
     }
   }
 
+  // One column on phones, two in the drawer. Labels stay on one line and hints span the full
+  // width, so every pair of inputs lines up. Fields without * are optional.
   return (
-    <form aria-label={editing ? "Edit coupon" : "New coupon"} onSubmit={submit} className="flex flex-col gap-4 p-5">
+    <form aria-label={editing ? "Edit coupon" : "New coupon"} onSubmit={submit} className="flex flex-col gap-5 p-5">
       {editing ? (
         <p className="font-mono text-lg text-cocoa-900">{coupon.code}</p>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-          <Field label="Code" required {...bind("code")} hint="Letters, numbers, - or _ (3–30)" />
+        <div className="flex flex-col gap-3">
+          <Field label="Code" required {...bind("code")} inputClassName="font-mono uppercase" hint="Letters, numbers, - or _ (3–30)" />
           <div className="flex items-end gap-2">
-            <Field label="Prefix" value={prefix} onChange={(e) => setPrefix(e.target.value)} inputClassName="w-28" />
-            <Button type="button" size="sm" variant="outline" className="mb-1.5" onClick={() => setV((s) => ({ ...s, code: generateCode(prefix) }))}>
+            <Field label="Prefix" className="flex-1" value={prefix} onChange={(e) => setPrefix(e.target.value)} placeholder="e.g. WELCOME" />
+            <Button type="button" variant="outline" className="h-[52px] shrink-0" onClick={() => setV((s) => ({ ...s, code: generateCode(prefix) }))}>
               <Shuffle className="h-4 w-4" aria-hidden="true" /> Generate
             </Button>
           </div>
         </div>
       )}
       <Field label="Description (internal)" maxLength={140} {...bind("description")} />
-      <div className="grid gap-3 sm:grid-cols-2">
-        <FilterSelect
-          label="Discount type"
-          value={v.type}
-          onChange={(type) => setV((s) => ({ ...s, type }))}
-          options={[
-            ["percent", "Percentage"],
-            ["flat", "Flat amount"],
-          ]}
-        />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field as="select" label="Discount type" value={v.type} onChange={(e) => setV((s) => ({ ...s, type: e.target.value }))}>
+          <option value="percent">Percentage</option>
+          <option value="flat">Flat amount</option>
+        </Field>
         <Field label={v.type === "percent" ? "Percent off (1–90)" : "Amount off (₹)"} type="number" min="1" step={v.type === "percent" ? "1" : "0.01"} required {...bind("value")} />
-        {v.type === "percent" && <Field label="Maximum discount (₹, optional)" type="number" min="0" step="0.01" {...bind("maxDiscount")} />}
-        <Field label="Minimum order (₹)" type="number" min="0" step="0.01" {...bind("minOrder")} />
-        <Field label="Starts (optional)" type="date" {...bind("startsAt")} />
-        <Field label="Ends (optional)" type="date" {...bind("endsAt")} />
-        <Field label="Total uses (optional)" type="number" min="1" step="1" {...bind("usageLimit")} hint="Each customer can use a coupon once" />
+        <Field label="Min order (₹)" type="number" min="0" step="0.01" {...bind("minOrder")} />
+        {v.type === "percent" && <Field label="Max discount (₹)" type="number" min="0" step="0.01" {...bind("maxDiscount")} />}
+        <Field label="Starts" type="date" {...bind("startsAt")} className={v.type === "percent" ? undefined : "sm:col-start-1"} />
+        <Field label="Ends" type="date" {...bind("endsAt")} />
+        <Field label="Total uses" type="number" min="1" step="1" placeholder="Unlimited" {...bind("usageLimit")} className="sm:col-span-2" hint="Each customer can use a coupon once" />
+      </div>
+      <div className="flex flex-col gap-1 rounded-md border border-sand-400 bg-white px-4 py-3">
+        <Toggle checked={v.firstOrderOnly} onChange={(firstOrderOnly) => setV((s) => ({ ...s, firstOrderOnly }))} label="First order only" />
+        <span className="text-xs text-ink-500">Only customers who haven’t placed an order yet (cancelled orders don’t count).</span>
       </div>
       <ErrorNote>{error}</ErrorNote>
-      <Button type="submit" variant="brown" size="sm" disabled={busy}>
+      <Button type="submit" variant="brown" disabled={busy}>
         {editing ? "Save coupon" : "Create coupon"}
       </Button>
     </form>

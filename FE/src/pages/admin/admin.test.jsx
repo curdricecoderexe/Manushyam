@@ -189,9 +189,10 @@ describe("coupons", () => {
     await u.selectOptions(within(form).getByLabelText("Discount type"), "flat");
     await u.clear(within(form).getByLabelText(/Amount off/));
     await u.type(within(form).getByLabelText(/Amount off/), "150");
-    await u.type(within(form).getByLabelText("Minimum order (₹)"), "999");
+    await u.type(within(form).getByLabelText("Min order (₹)"), "999");
+    await u.click(within(form).getByRole("switch", { name: "First order only" }));
     await u.click(within(form).getByRole("button", { name: "Create coupon" }));
-    await waitFor(() => expect(lastCall(fake, "POST", "/api/admin/coupons")?.body).toMatchObject({ type: "flat", value: 15000, minOrder: 99900 }));
+    await waitFor(() => expect(lastCall(fake, "POST", "/api/admin/coupons")?.body).toMatchObject({ type: "flat", value: 15000, minOrder: 99900, firstOrderOnly: true }));
 
     await u.click(screen.getByRole("switch", { name: "MONSOON15 active" }));
     await waitFor(() => expect(lastCall(fake, "PATCH", "/api/admin/coupons/c1")?.body).toEqual({ isActive: false }));

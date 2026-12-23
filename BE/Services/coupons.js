@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const { Coupon, CouponRedemption } = require("../Models/Coupon");
+const { Order } = require("../Models/Order");
 const { AppError } = require("../Utils/AppError");
 
 const PENDING_TTL_MS = 30 * 60 * 1000;
@@ -10,14 +11,16 @@ function normaliseCode(code) {
     .toUpperCase();
 }
 
-// Pure rule check + discount maths (paise). `alreadyUsed` comes from the redemption lookup.
-function evaluateCoupon(coupon, { subtotal, now = new Date(), alreadyUsed = false }) {
+// Pure rule check + discount maths (paise). `alreadyUsed` comes from the redemption lookup and
+// `hasOrdered` from the order lookup (false for guests: they sign in before checkout, where it is checked).
+function evaluateCoupon(coupon, { subtotal, now = new Date(), alreadyUsed = false, hasOrdered = false }) {
   const fail = (reason, message) => ({ ok: false, reason, message, discount: 0 });
   if (!coupon || !coupon.isActive) return fail("INVALID", "This code isn’t valid.");
   if (coupon.startsAt && coupon.startsAt > now) return fail("NOT_STARTED", "This code isn’t active yet.");
   if (coupon.endsAt && coupon.endsAt <= now) return fail("EXPIRED", "This code has expired.");
   if (coupon.usageLimit && coupon.usedCount >= coupon.usageLimit) return fail("USED_UP", "This code has been fully redeemed.");
   if (alreadyUsed) return fail("ALREADY_USED", "You’ve already used this code.");
+  if (coupon.firstOrderOnly && hasOrdered) return fail("FIRST_ORDER_ONLY", "This code is only for your first order.");
   if (subtotal < (coupon.minOrder || 0)) {
     const short = coupon.minOrder - subtotal;
     return { ...fail("MIN_ORDER", `Add ₹${Math.ceil(short / 100).toLocaleString("en-IN")} more to use this code.`), minOrder: coupon.minOrder };
@@ -38,10 +41,24 @@ async function hasActiveRedemption(couponId, userId, session) {
   return Boolean(await CouponRedemption.exists({ coupon: couponId, user: userId, active: true }).session(session ?? null));
 }
 
+// Any earlier order counts, paid or still pending, except one that was cancelled.
+async function hasPlacedOrder(userId, session) {
+  if (!userId) return false;
+  return Boolean(await Order.exists({ user: userId, status: { $ne: "cancelled" } }).session(session ?? null));
+}
+
+async function customerContext(coupon, userId, session) {
+  if (!coupon) return { alreadyUsed: false, hasOrdered: false };
+  // One after the other: a transaction session can't run operations in parallel.
+  const alreadyUsed = await hasActiveRedemption(coupon._id, userId, session);
+  const hasOrdered = coupon.firstOrderOnly ? await hasPlacedOrder(userId, session) : false;
+  return { alreadyUsed, hasOrdered };
+}
+
 // Looks a code up and checks it against a cart subtotal without using it up.
 async function checkCoupon(code, { subtotal, userId }) {
   const coupon = await Coupon.findOne({ code: normaliseCode(code) });
-  const result = evaluateCoupon(coupon, { subtotal, alreadyUsed: coupon ? await hasActiveRedemption(coupon._id, userId) : false });
+  const result = evaluateCoupon(coupon, { subtotal, ...(await customerContext(coupon, userId)) });
   return { coupon, ...result, code: normaliseCode(code) };
 }
 
@@ -50,7 +67,7 @@ async function checkCoupon(code, { subtotal, userId }) {
 // second concurrent claim by the same customer fail. Returns the pending redemption.
 async function reserveCoupon({ code, userId, subtotal, orderId, session, now = new Date() }) {
   const coupon = await Coupon.findOne({ code: normaliseCode(code) }).session(session ?? null);
-  const check = evaluateCoupon(coupon, { subtotal, now, alreadyUsed: coupon ? await hasActiveRedemption(coupon._id, userId, session) : false });
+  const check = evaluateCoupon(coupon, { subtotal, now, ...(await customerContext(coupon, userId, session)) });
   if (!check.ok) throw new AppError(409, `COUPON_${check.reason}`, check.message);
 
   const claimed = await Coupon.findOneAndUpdate(
