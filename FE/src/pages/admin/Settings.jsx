@@ -10,6 +10,7 @@ import { useUrlParams } from "../../lib/admin";
 import { api } from "../../lib/api";
 import { clearQueryCache } from "../../lib/query";
 import { formatDateTime } from "../../lib/orders";
+import { IntegrationSettings } from "../../components/admin/IntegrationSettings";
 
 function SiteSettings() {
   const { toast } = useToast();
@@ -197,15 +198,16 @@ function AuditLog() {
 
 export default function Settings() {
   const { get, setParamsMany } = useUrlParams();
-  const tab = get("tab") === "audit" ? "audit" : "store";
+  const tab = ["audit", "integrations"].includes(get("tab")) ? get("tab") : "store";
   return (
     <AdminPage title="Settings & audit log">
       <Tabs
         label="Settings sections"
         value={tab}
-        onChange={(t) => setParamsMany({ tab: t === "audit" ? "audit" : "", resource: "", actor: "", from: "", to: "" })}
+        onChange={(t) => setParamsMany({ tab: t === "store" ? "" : t, resource: "", actor: "", from: "", to: "" })}
         tabs={[
           { id: "store", label: "Store settings", content: <SiteSettings /> },
+          { id: "integrations", label: "Shipping integrations", content: <IntegrationSettings /> },
           { id: "audit", label: "Audit log", content: <AuditLog /> },
         ]}
       />

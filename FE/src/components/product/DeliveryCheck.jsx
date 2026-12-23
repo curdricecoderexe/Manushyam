@@ -2,7 +2,7 @@ import { useState } from "react";
 import { PathIcon } from "../ui/icons";
 import { ICONS } from "../ui/icon-paths";
 import { api } from "../../lib/api";
-import { etaRange } from "../../lib/orders";
+import { deliveryEta } from "../../lib/orders";
 import { formatPaise } from "../../lib/cn";
 
 const PIN_KEY = "mm_pin";
@@ -79,10 +79,11 @@ export function DeliveryCheck({ subtotal }) {
           {result.serviceable ? (
             <>
               <span className="text-leaf-800">
-                Delivery by <strong className="font-semibold">{etaRange(fastest.etaMinDays, fastest.etaMaxDays)}</strong>
+                Delivery by <strong className="font-semibold">{deliveryEta(fastest)}</strong>
                 {fastest.fee ? ` · ${formatPaise(fastest.fee)}` : " · Free"}
               </span>
               <span className="text-ink-500"> · {result.codAvailable ? "COD available" : "Prepaid only"}</span>
+              {result.methods.some((m) => m.id === "instant") && <span className="block font-medium text-leaf-800">Instant delivery available today</span>}
             </>
           ) : (
             <span className="text-danger-600">{result.message}</span>

@@ -80,11 +80,11 @@ describe("Blogs & Reviews page", () => {
     expect(screen.queryByRole("heading", { name: "Featured Article" })).not.toBeInTheDocument();
   });
 
-  it("subscribes to the newsletter from the sidebar (double opt-in message)", async () => {
+  it("subscribes to the newsletter from the blog page (double opt-in message)", async () => {
     const fake = installFakeApi(blogApi({ "POST /api/newsletter/subscribe": () => [202, { message: "Check your inbox to confirm your subscription." }] }));
     const user = userEvent.setup();
     renderRoute("/blog");
-    const card = (await screen.findByRole("heading", { name: "Stay Updated" })).parentElement;
+    const card = await screen.findByRole("region", { name: "Stay Updated" });
     await user.type(within(card).getByLabelText("Email address"), "reader@example.com");
     await user.click(within(card).getByRole("button", { name: "Subscribe" }));
     expect(await within(card).findByText("Check your inbox to confirm your subscription.")).toBeInTheDocument();

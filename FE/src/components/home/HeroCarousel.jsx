@@ -21,7 +21,7 @@ const DEFAULT_SLIDES = [
   },
 ];
 
-// Dark full-bleed hero inside a gold hairline frame (getdesign.md §8.1, §7.16, §10).
+// Dark full-bleed hero inside a gold hairline frame.
 export function HeroCarousel({ slides: liveSlides, subline }) {
   const slides = liveSlides?.length ? liveSlides : DEFAULT_SLIDES;
   const reducedMotion = usePrefersReducedMotion();

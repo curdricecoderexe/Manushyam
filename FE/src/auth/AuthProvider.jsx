@@ -46,6 +46,12 @@ export function AuthProvider({ children }) {
         if (!data.otpRequired) applySession(data);
         return data;
       },
+      // Team sign-in from /admin-login (body carries the key from the URL fragment).
+      adminLogin: async (body) => {
+        const data = await api("/api/auth/admin/login", { method: "POST", body, auth: false });
+        if (!data.otpRequired) applySession(data);
+        return data;
+      },
       verifyLogin: async (body) => applySession(await api("/api/auth/login/verify", { method: "POST", body, auth: false })),
       resendCode: (challengeId) => api("/api/auth/otp/resend", { method: "POST", body: { challengeId }, auth: false }),
 

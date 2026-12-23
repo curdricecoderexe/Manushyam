@@ -16,6 +16,11 @@ export function ProtectedRoute({ roles, children }) {
     );
   }
 
+  // Team-only areas don't advertise themselves: signed-out visitors get the 404 page, not a sign-in prompt.
+  // Staff sign in from their /admin-login#<key> link.
+  const teamOnly = roles && !roles.includes("customer");
+  if (status !== "authenticated" && teamOnly) return <Navigate to="/not-found" replace />;
+
   if (status !== "authenticated") {
     const next = encodeURIComponent(location.pathname + location.search);
     return <Navigate to={`/login?next=${next}`} replace />;

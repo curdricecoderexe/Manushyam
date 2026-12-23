@@ -442,7 +442,7 @@ export function AdminLayout() {
 
   async function signOut() {
     await logout().catch(() => {});
-    navigate("/login");
+    navigate("/");
   }
 
   const sidebarSurface = "admin-espresso text-white";

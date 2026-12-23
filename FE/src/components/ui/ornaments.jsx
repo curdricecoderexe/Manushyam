@@ -1,6 +1,6 @@
 import { cn } from "../../lib/cn";
 
-// Signature motifs from getdesign.md §4. All decorative, hidden from assistive tech.
+// Signature motifs All decorative, hidden from assistive tech.
 
 export function WheatArrow({ flip = false, className }) {
   return (

@@ -230,21 +230,6 @@ export default function Blog() {
       <div className="container-page grid items-start gap-7 py-12 lg:grid-cols-[230px_1fr] xl:grid-cols-[230px_1fr_260px]">
         <div className="flex flex-col gap-5 max-lg:order-2">
           <Categories active={category} />
-          <Card className="p-5">
-            <h2 className="text-xl">Stay Updated</h2>
-            <p className="mb-3 mt-1 text-sm text-ink-500">Get Ayurvedic tips, new articles &amp; offers.</p>
-            <NewsletterForm source="blog" stacked />
-            <ul className="mt-2 grid grid-cols-3 gap-1 border-t border-sand-400 pt-4 text-center text-[11px] text-cocoa-900">
-              {TRUST.map((t) => (
-                <li key={t.label} className="flex flex-col items-center gap-1.5">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full border border-sand-500 text-gold-600">
-                    <PathIcon d={t.icon} size={18} />
-                  </span>
-                  {t.label}
-                </li>
-              ))}
-            </ul>
-          </Card>
         </div>
 
         <div className="flex min-w-0 flex-col gap-8 max-lg:order-1">
@@ -267,6 +252,28 @@ export default function Blog() {
         <div className="max-lg:order-3 lg:max-xl:col-span-2">
           <ReviewsSidebar settings={settings} highlights={highlights} />
         </div>
+      </div>
+
+      <div className="container-page pb-12">
+        <Card as="section" aria-labelledby="updates-title" className="grid items-center gap-6 p-6 lg:grid-cols-[1fr_1.7fr] lg:gap-12 lg:p-8">
+          <div>
+            <h2 id="updates-title" className="text-[26px]">
+              Stay Updated
+            </h2>
+            <p className="mt-1 text-[15px] text-ink-500">Get Ayurvedic tips, new articles &amp; offers.</p>
+          </div>
+          <div className="min-w-0">
+            <NewsletterForm source="blog" />
+            <ul className="mt-1 flex flex-wrap gap-x-6 gap-y-2 text-xs text-cocoa-900">
+              {TRUST.map((t) => (
+                <li key={t.label} className="flex items-center gap-1.5">
+                  <PathIcon d={t.icon} size={18} className="text-gold-600" />
+                  {t.label}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </Card>
       </div>
 
       <section className="border-y border-sand-400 bg-cream-200 py-8 text-center">

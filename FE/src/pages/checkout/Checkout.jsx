@@ -12,8 +12,8 @@ import { AddressForm } from "../account/Addresses";
 import { useCart } from "../../cart/context";
 import { useToast } from "../../toast/context";
 import { api } from "../../lib/api";
-import { payWithRazorpay } from "../../lib/razorpay";
-import { etaRange } from "../../lib/orders";
+import { payWithRazorpay, verifyRazorpayPayment } from "../../lib/razorpay";
+import { deliveryEta } from "../../lib/orders";
 import { cn, formatPaise } from "../../lib/cn";
 
 // Errors that mean "the cart or prices moved under you": refresh everything and let the customer re-check.
@@ -215,15 +215,9 @@ export default function Checkout() {
       throw err;
     }
     if (result.status === "paid") {
-      const r = result.response;
-      try {
-        await api(`/api/orders/${n}/payment/verify`, {
-          method: "POST",
-          body: { razorpay_order_id: r.razorpay_order_id, razorpay_payment_id: r.razorpay_payment_id, razorpay_signature: r.razorpay_signature },
-        });
-      } catch {
-        // Razorpay's webhook confirms the payment independently; the success page waits for it.
-      }
+      // If this fails, Razorpay's webhook confirms the payment independently; the success page waits
+      // for it and lets the customer paste the payment id if it never arrives.
+      await verifyRazorpayPayment(api, n, result.response);
       return done(n);
     }
     // Closed the window (or every attempt failed): give the stock back straight away.
@@ -353,7 +347,7 @@ export default function Checkout() {
             step={step}
             title="Delivery"
             onEdit={() => setStep(1)}
-            summary={chosenMethod && `${chosenMethod.label} · ${chosenMethod.fee ? formatPaise(chosenMethod.fee) : "Free"} · arrives ${etaRange(chosenMethod.etaMinDays, chosenMethod.etaMaxDays)}`}
+            summary={chosenMethod && `${chosenMethod.label} · ${chosenMethod.fee ? formatPaise(chosenMethod.fee) : "Free"} · arrives ${deliveryEta(chosenMethod)}`}
           >
             {!delivery ? (
               <Skeleton className="h-20" />
@@ -376,11 +370,18 @@ export default function Checkout() {
                         {m.label}
                         <span className={m.fee ? "" : "text-leaf-800"}>{m.fee ? formatPaise(m.fee) : "Free"}</span>
                       </span>
-                      <span className="text-sm">Arrives {etaRange(m.etaMinDays, m.etaMaxDays)}</span>
+                      <span className="text-sm">Arrives {deliveryEta(m)}</span>
+                      {m.id === "instant" && <span className="text-xs text-ink-500">Delivered by our local rider.{m.codAvailable ? "" : " Pay online for instant delivery."}</span>}
+                    </Radio>
+                  ))}
+                  {(delivery.unavailableMethods ?? []).map((m) => (
+                    <Radio key={m.id} name="delivery" checked={false} disabled onChange={() => {}}>
+                      <span className="font-medium text-cocoa-900">{m.label}</span>
+                      <span className="text-sm">{m.reason}</span>
                     </Radio>
                   ))}
                 </fieldset>
-                {delivery.courier && <p className="text-xs text-ink-500">Ships with {delivery.courier}{delivery.courier === "India Post" ? "" : " via Shiprocket"}.</p>}
+                {delivery.courier && chosenMethod?.id !== "instant" && <p className="text-xs text-ink-500">Ships with {delivery.courier}{delivery.courier === "India Post" ? "" : " via Shiprocket"}.</p>}
                 {delivery.belowMinOrder && <p className="text-sm text-danger-600">{delivery.message}</p>}
                 <Button variant="brown" className="self-start" onClick={() => setStep(2)}>
                   Continue to payment
@@ -436,7 +437,7 @@ export default function Checkout() {
                   </div>
                   <div>
                     <dt className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Arrives</dt>
-                    <dd className="mt-1 text-cocoa-900">{chosenMethod ? etaRange(chosenMethod.etaMinDays, chosenMethod.etaMaxDays) : "—"}</dd>
+                    <dd className="mt-1 text-cocoa-900">{chosenMethod ? deliveryEta(chosenMethod) : "—"}</dd>
                   </div>
                   <div>
                     <dt className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Payment</dt>

@@ -31,7 +31,7 @@ function CardImage({ product, aspect, eager }) {
 }
 
 // Listing card (Solutions page): audience label, description, rating line, price + Add to Cart row.
-// `compact` is the centred card used on Home and in "You May Also Like" (getdesign.md §7.4).
+// `compact` is the centred card used on Home and in "You May Also Like".
 export function ProductCard({ product, variant = "listing", rating, eager = false, as: Comp = "article" }) {
   const audience = AUDIENCE_LABELS[product.audience] + (product.type === "combo" ? " · Combo" : "");
   const base = "group/card flex h-full flex-col overflow-hidden rounded-lg border border-sand-400 bg-cream-50 shadow-sm transition-[transform,border-color] duration-200 ease-brand hover:-translate-y-0.5 hover:border-gold-500";

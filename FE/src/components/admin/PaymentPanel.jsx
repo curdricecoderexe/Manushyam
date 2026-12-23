@@ -14,6 +14,8 @@ export function PaymentPanel({ order, isAdmin, onOrder }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [details, setDetails] = useState(null);
+  const [paymentId, setPaymentId] = useState("");
+  const [unlinked, setUnlinked] = useState(false);
   if (order.paymentMethod !== "razorpay") return null;
   const p = order.payment ?? {};
   const d = p.dispute;
@@ -24,6 +26,29 @@ export function PaymentPanel({ order, isAdmin, onOrder }) {
     try {
       const res = await api(`/api/admin/orders/${order.id}/reconcile`, { method: "POST" });
       onOrder(res.order, res.result === "paid" ? "Razorpay had the payment — order marked paid." : res.result === "already_paid" ? "Already paid." : "Razorpay has no successful payment for this order yet.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // A payment the system missed (customer's screenshot, bank SMS, Razorpay dashboard).
+  async function claim(e) {
+    e.preventDefault();
+    const id = paymentId.trim();
+    if (!/^pay_[A-Za-z0-9]{6,40}$/.test(id)) {
+      setError("Enter the Razorpay payment id, e.g. pay_29QQoUBi66xm2f.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const res = await api(`/api/admin/orders/${order.id}/payment/claim`, { method: "POST", body: { paymentId: id, ...(unlinked ? { allowUnlinked: true } : {}) } });
+      const messages = { paid: `Payment ${id} applied — order confirmed.`, already_paid: "Already paid with that payment.", duplicate_refunded: "The order was already paid; this second payment is being refunded.", refunding: "The items sold out, so this payment is being refunded.", unpaid: "Razorpay hasn’t completed that payment yet." };
+      setPaymentId("");
+      setUnlinked(false);
+      onOrder(res.order, messages[res.result] ?? "Checked with Razorpay.");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -105,6 +130,34 @@ export function PaymentPanel({ order, isAdmin, onOrder }) {
           </Button>
         )}
       </div>
+      {!p.capturedAt && ["payment_pending", "cancelled"].includes(order.status) && (
+        <form onSubmit={claim} className="flex flex-col gap-2 rounded-md border border-sand-400 bg-cream-50 p-3" aria-label="Apply a payment id">
+          <label htmlFor={`claim-${order.id}`} className="text-xs font-medium text-ink-700">
+            Customer paid but the order isn’t confirmed? Paste the Razorpay payment id
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <input
+              id={`claim-${order.id}`}
+              value={paymentId}
+              onChange={(e) => setPaymentId(e.target.value.trim())}
+              placeholder="pay_…"
+              autoComplete="off"
+              spellCheck={false}
+              className="h-10 min-w-0 flex-1 rounded-md border border-sand-400 bg-white px-3 font-mono text-sm"
+            />
+            <Button type="submit" size="sm" variant="brown" disabled={busy || !paymentId}>
+              Verify & apply
+            </Button>
+          </div>
+          {isAdmin && (
+            <label className="flex items-center gap-2 text-xs text-ink-700">
+              <input type="checkbox" checked={unlinked} onChange={(e) => setUnlinked(e.target.checked)} />
+              It was paid another way (payment link / QR) and I’ve checked the amount and customer
+            </label>
+          )}
+          <p className="text-xs text-ink-500">Razorpay is asked to confirm the payment, its amount and that no other order uses it before anything changes.</p>
+        </form>
+      )}
       {error && (
         <p role="alert" className="text-danger-600">
           {error}

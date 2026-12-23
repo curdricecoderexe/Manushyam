@@ -458,3 +458,44 @@ describe("box sizes", () => {
     expect(screen.getAllByRole("link", { name: /Box sizes/ }).length).toBeGreaterThan(0);
   });
 });
+
+describe("shipping integrations", () => {
+  const fields = [
+    { key: "SHIPROCKET_EMAIL", group: "shiprocket", label: "API user email", type: "email", help: null, options: null, optional: false, advanced: false, secret: false, generate: false, source: "env", isSet: true, value: "ops@example.com", envValue: "ops@example.com" },
+    { key: "SHIPROCKET_PASSWORD", group: "shiprocket", label: "API user password", type: "password", help: null, options: null, optional: false, advanced: false, secret: true, generate: false, source: "saved", isSet: true, value: null, envValue: null },
+    { key: "SHIPROCKET_PICKUP_PIN", group: "shiprocket", label: "Pickup PIN code", type: "pincode", help: null, options: null, optional: false, advanced: false, secret: false, generate: false, source: "default", isSet: true, value: "560001", envValue: "560001" },
+    { key: "INDIAPOST_ENABLED", group: "indiaPost", label: "Use India Post", type: "boolean", help: null, options: null, optional: false, advanced: false, secret: false, generate: false, source: "default", isSet: true, value: false, envValue: false },
+  ];
+  const view = { fields, status: { shiprocket: { configured: true, webhook: true }, indiaPost: { enabled: false, api: false } }, encryption: { dedicatedKey: true }, updatedAt: null, webhooks: { shiprocket: "https://api.example.com/api/webhooks/shipping" } };
+
+  it("saves only what changed, never re-sends a kept secret, and tests the connection", async () => {
+    const fake = installFakeApi(
+      base(admin, {
+        "GET /api/admin/integrations": () => [200, view],
+        "PUT /api/admin/integrations": (body) => (body.values.SHIPROCKET_PICKUP_PIN === "12" ? [400, { error: { code: "VALIDATION_ERROR", message: "Some settings aren’t valid.", details: [{ path: "SHIPROCKET_PICKUP_PIN", message: "Invalid string" }] } }] : [200, view]),
+        "POST /api/admin/integrations/shiprocket/test": () => [200, { ok: false, message: "Signed in, but there’s no pickup address named “Primary”.", pickupLocations: ["Warehouse"] }],
+      })
+    );
+    const u = userEvent.setup();
+    renderRoute("/admin/settings?tab=integrations");
+    const form = await screen.findByRole("form", { name: "Shiprocket settings" });
+    expect(within(form).getByText("https://api.example.com/api/webhooks/shipping")).toBeInTheDocument();
+    expect(within(form).getByLabelText(/API user password/)).toHaveValue("");
+
+    const pin = within(form).getByLabelText(/Pickup PIN code/);
+    await u.clear(pin);
+    await u.type(pin, "12");
+    await u.click(within(form).getByRole("button", { name: "Save Shiprocket" }));
+    expect(await within(form).findByText("Invalid string")).toBeInTheDocument();
+    expect(lastCall(fake, "PUT", "/api/admin/integrations").body).toEqual({ values: { SHIPROCKET_PICKUP_PIN: "12" } });
+
+    await u.clear(pin);
+    await u.type(pin, "560034");
+    await u.click(within(form).getByRole("button", { name: "Save Shiprocket" }));
+    await waitFor(() => expect(lastCall(fake, "PUT", "/api/admin/integrations").body).toEqual({ values: { SHIPROCKET_PICKUP_PIN: "560034" } }));
+
+    await u.click(within(form).getByRole("button", { name: "Test connection" }));
+    expect(await within(form).findByText(/no pickup address named/)).toBeInTheDocument();
+    expect(within(form).getByText(/Warehouse/)).toBeInTheDocument();
+  });
+});

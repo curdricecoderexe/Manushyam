@@ -1,7 +1,7 @@
 import { useId, useRef } from "react";
 import { cn } from "../../lib/cn";
 
-// WAI-ARIA tabs with arrow-key navigation (getdesign.md §7.8). `tabs`: [{ id, label, icon?, content }].
+// WAI-ARIA tabs with arrow-key navigation. `tabs`: [{ id, label, icon?, content }].
 export function Tabs({ tabs, value, onChange, label, className }) {
   const baseId = useId();
   const listRef = useRef(null);
