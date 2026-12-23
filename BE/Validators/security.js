@@ -95,6 +95,7 @@ const schemas = {
       blockHours: z.number().int().min(0).max(8760),
       blockScanners: z.boolean(),
       alertAdmins: z.boolean(),
+      customerLoginOtp: z.boolean(),
     })
     .partial()
     .strict(),

@@ -20,6 +20,7 @@
     "faqs:add": "node Scripts/addFaqs.js",
     "catalog:export": "node Scripts/exportCatalog.js",
     "seed:dev-users": "node Scripts/seedDevUsers.js",
+    "admin:create": "node Scripts/createAdmin.js",
     "security:unblock": "node Scripts/securityUnblock.js",
     "mail:test": "node Scripts/mailTest.js",
     "test:coverage": "vitest run --coverage"

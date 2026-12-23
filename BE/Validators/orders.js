@@ -169,11 +169,18 @@ const schemas = {
     .strict(),
   boxSize: boxSchema(),
   boxSizeUpdate: boxSchema().partial(),
+  refundChallenge: z
+    .object({
+      amount: z.number().int().min(1).max(10_000_000).optional(),
+    })
+    .strict(),
   refund: z
     .object({
       amount: z.number().int().min(1).max(10_000_000).optional(),
       note,
       reference: z.string().trim().max(120).optional(),
+      challengeId: z.string().uuid(),
+      code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code"),
     })
     .strict(),
   deliverySettings: z

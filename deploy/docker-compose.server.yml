@@ -1,0 +1,23 @@
+# Server-only services for the ManushyaM deployment on this VPS.
+# Start with: docker compose -p manushyam -f deploy/docker-compose.server.yml up -d
+# Runs on 127.0.0.1:27019 so it can't clash with the shared mongod (27017) or other containers (27018).
+services:
+  mongo:
+    image: mongo:7
+    container_name: manushyam-mongo
+    restart: unless-stopped
+    # mongod listens on 27019 inside the container too, so the replica-set member address
+    # (localhost:27019) is valid from both the container and the host.
+    command: ["--replSet", "rs0", "--bind_ip_all", "--port", "27019"]
+    ports:
+      - "127.0.0.1:27019:27019"
+    volumes:
+      - manushyam-mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--port", "27019", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'localhost:27019'}]}).ok }"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+volumes:
+  manushyam-mongo-data:

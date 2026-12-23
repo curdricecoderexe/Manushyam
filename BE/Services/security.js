@@ -127,6 +127,18 @@ async function updateSettings(patch) {
   return settingsCache.value;
 }
 
+// Called once at server boot, from server.js. Writes the initial SecuritySettings doc when it doesn't
+// exist yet, seeding customerLoginOtp from env CUSTOMER_LOGIN_OTP so existing deployments carry their
+// current behaviour forward. After that first boot, admins toggle it from Admin → Security.
+async function seedSettingsFromEnv(env) {
+  await SecuritySettings.updateOne(
+    { _id: "security" },
+    { $setOnInsert: { customerLoginOtp: env?.CUSTOMER_LOGIN_OTP ?? true } },
+    { upsert: true, setDefaultsOnInsert: true }
+  );
+  settingsCache = { at: 0, value: null };
+}
+
 const live = (rule) => !rule.expiresAt || new Date(rule.expiresAt) > new Date();
 
 async function findRule(kind, ip) {
@@ -458,6 +470,7 @@ module.exports = {
   findRule,
   getSettings,
   updateSettings,
+  seedSettingsFromEnv,
   currentScore,
   recordEvent,
   flushSecurity,

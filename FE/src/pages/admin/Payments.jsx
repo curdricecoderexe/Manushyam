@@ -8,22 +8,76 @@ import { Skeleton, StatusPill } from "../../components/ui/primitives";
 import { Button } from "../../components/ui/button";
 import { useToast } from "../../toast/context";
 import { api, API_BASE } from "../../lib/api";
+import { cn } from "../../lib/cn";
 import { useUrlParams } from "../../lib/admin";
 import { formatDateTime } from "../../lib/orders";
 import { PROVIDER_LABELS, WEBHOOK_STATUS_LABELS, WEBHOOK_STATUS_TONES, timeAgo } from "../../lib/payments";
 
 const webhookUrl = (path) => `${API_BASE || window.location.origin}${path}`;
 
-function SetupPanel({ status }) {
+function ToggleRow({ label, hint, checked, onChange, busy, onLabel = "On", offLabel = "Off", danger }) {
+  return (
+    <div className="flex items-start justify-between gap-4 rounded-md border border-sand-400 bg-white px-3 py-2.5">
+      <div className="min-w-0">
+        <p className="font-medium text-cocoa-900">{label}</p>
+        <p className="text-xs text-ink-500">{hint}</p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        disabled={busy}
+        onClick={() => onChange(!checked)}
+        className={cn(
+          "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus:outline-none focus:ring-2 focus:ring-gold-400",
+          checked
+            ? danger
+              ? "border-danger-600 bg-danger-600"
+              : "border-gold-600 bg-gold-600"
+            : "border-sand-400 bg-sand-400/40",
+          busy && "opacity-60"
+        )}
+        title={checked ? onLabel : offLabel}
+      >
+        <span
+          className={cn(
+            "inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform",
+            checked ? "translate-x-5" : "translate-x-0.5"
+          )}
+          aria-hidden="true"
+        />
+      </button>
+    </div>
+  );
+}
+
+function SetupPanel({ status, onPatched }) {
+  const { toast } = useToast();
   const rz = status.razorpay;
+  const codEnabled = Boolean(status.cod?.enabled);
+  const [busy, setBusy] = useState(false);
+
+  async function patch(body) {
+    setBusy(true);
+    try {
+      const next = await api("/api/admin/payments/settings", { method: "PATCH", body });
+      onPatched(next);
+      toast({ message: "Saved." });
+    } catch (err) {
+      toast({ message: err.message || "Could not save.", tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const rows = [
-    ["Status", rz.configured ? (rz.mode === "live" ? "Live — taking real payments" : "Test mode — no real money moves") : "Not configured: checkout offers Cash on Delivery only"],
-    ["API key", rz.keyId ?? "—"],
-    ["Webhook URL", webhookUrl(rz.webhookPath)],
-    ["Account check", rz.accountLocked ? "On — webhooks for other Razorpay accounts are ignored" : "Off (set RAZORPAY_ACCOUNT_ID to turn it on)"],
-    ["Cancelled prepaid orders", rz.autoRefundOnCancel ? "Refunded automatically" : "Refunded by an admin"],
-    ["Refund speed", rz.refundSpeed === "optimum" ? "Instant where possible (fee applies)" : "Normal (5–7 working days)"],
+    ["Status", rz.configured ? (rz.mode === "live" ? "Live — taking real payments" : "Test mode — no real money moves") : "Not configured: checkout offers Cash on Delivery only", "text"],
+    ["API key", rz.keyId ?? "—", "secret"],
+    ["Webhook URL", webhookUrl(rz.webhookPath), "code"],
+    ["Account check", rz.accountLocked ? "On — webhooks for other Razorpay accounts are ignored" : "Off (set RAZORPAY_ACCOUNT_ID to turn it on)", "text"],
+    ["Refund speed", rz.refundSpeed === "optimum" ? "Instant where possible (fee applies)" : "Normal (5–7 working days)", "text"],
   ];
+
   return (
     <Panel
       title="Razorpay set-up"
@@ -36,14 +90,46 @@ function SetupPanel({ status }) {
       }
     >
       <div className="grid gap-5 p-5 text-sm sm:p-6 lg:grid-cols-[1.2fr_1fr]">
-        <dl className="grid grid-cols-[minmax(120px,auto)_1fr] gap-x-4 gap-y-2">
-          {rows.map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="text-ink-500">{k}</dt>
-              <dd className={k === "Webhook URL" || k === "API key" ? "break-all font-mono text-xs leading-5" : ""}>{v}</dd>
-            </div>
-          ))}
-        </dl>
+        <div className="flex flex-col gap-4">
+          <dl className="grid grid-cols-[minmax(120px,auto)_1fr] gap-x-4 gap-y-2">
+            {rows.map(([k, v, kind]) => (
+              <div key={k} className="contents">
+                <dt className="text-ink-500">{k}</dt>
+                <dd>
+                  {kind === "secret" ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-sand-400 bg-panel-sunken px-2 py-1 font-mono text-xs text-cocoa-900" title="Masked — manage the real key in your Razorpay dashboard">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                      {v}
+                    </span>
+                  ) : kind === "code" ? (
+                    <span className="break-all font-mono text-xs leading-5">{v}</span>
+                  ) : (
+                    v
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+
+          <div className="flex flex-col gap-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-500">Toggles</p>
+            <ToggleRow
+              label="Auto-refund cancelled prepaid orders"
+              hint={rz.autoRefundOnCancel ? "When an admin cancels a paid order, Razorpay refunds the customer automatically." : "A cancelled paid order waits for an admin to click Refund manually."}
+              checked={rz.autoRefundOnCancel}
+              onChange={(v) => patch({ autoRefundOnCancel: v })}
+              busy={busy}
+            />
+            <ToggleRow
+              label="Accept Cash on Delivery"
+              hint={codEnabled ? "Checkout shows COD alongside prepaid, where the PIN code and courier allow it." : "COD is hidden at checkout — customers must pay online."}
+              checked={codEnabled}
+              onChange={(v) => patch({ codEnabled: v })}
+              busy={busy}
+              danger={codEnabled === false}
+            />
+          </div>
+        </div>
         <div>
           <p className="mb-2 text-ink-700">Enable these events on the webhook (Razorpay dashboard → Account & Settings → Webhooks):</p>
           <ul aria-label="Webhook events to enable" className="flex flex-wrap gap-1.5">
@@ -224,7 +310,7 @@ export default function Payments() {
               No Razorpay webhook has arrived yet. Add the webhook URL below in the Razorpay dashboard — payments still go through, but refunds, disputes and missed checkouts rely on it.
             </p>
           )}
-          <SetupPanel status={health} />
+          <SetupPanel status={health} onPatched={setHealth} />
         </>
       )}
 

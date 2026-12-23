@@ -9,6 +9,7 @@ const { logger } = require("./Utils/logger");
 const { razorpayConfigured, razorpayMode } = require("./Services/razorpay");
 const { loadIntegrationOverrides, startIntegrationSync } = require("./Services/integrations");
 const { seedIfEmpty } = require("./Services/seed");
+const { seedSettingsFromEnv: seedSecuritySettingsFromEnv } = require("./Services/security");
 
 async function start() {
   const env = loadEnv();
@@ -19,6 +20,9 @@ async function start() {
     const created = await seedIfEmpty().catch((err) => logger.error({ err: err.message }, "Couldn't load the launch catalogue"));
     if (created) logger.info({ created }, "Empty store: launch catalogue loaded");
   }
+  // One-time seed of the admin-settable security settings from env, so an upgrade keeps today's
+  // customer-OTP behaviour; the admin then changes it from Admin → Security.
+  await seedSecuritySettingsFromEnv(env).catch((err) => logger.warn({ err: err.message }, "Couldn't seed security settings"));
 
   const app = createApp(env);
   // Shiprocket / India Post settings saved from the admin panel win over the environment.

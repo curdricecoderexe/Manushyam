@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const mongoose = require("mongoose");
 const { Order, IdempotencyKey } = require("../Models/Order");
 const { Cart } = require("../Models/Cart");
+const { getPaymentSettings } = require("../Models/PaymentSettings");
 const { Address } = require("../Models/Address");
 const { User } = require("../Models/User");
 const { priceCart } = require("./pricing");
@@ -600,7 +601,11 @@ async function cancelOrder(order, { source, by, reason }) {
   if (!wasAwaiting) emails.orderCancelled(cancelled);
   if (order.shipment?.shiprocketOrderId) await cancelBookedShipment(cancelled);
   if (indiaPost.isActive(order.shipment)) await stopIndiaPostParcel(cancelled);
-  if (paid && cancelled.paymentMethod === "razorpay" && getEnv().RAZORPAY_AUTO_REFUND_ON_CANCEL !== false) return autoRefund(cancelled, { by });
+  if (paid && cancelled.paymentMethod === "razorpay") {
+    const settings = await getPaymentSettings();
+    const autoOn = settings.autoRefundOnCancel ?? getEnv().RAZORPAY_AUTO_REFUND_ON_CANCEL !== false;
+    if (autoOn) return autoRefund(cancelled, { by });
+  }
   return cancelled;
 }
 

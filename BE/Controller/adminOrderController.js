@@ -1,6 +1,9 @@
 const { Order } = require("../Models/Order");
 const { DeliverySettings, PincodeRule, getDeliverySettings } = require("../Models/Delivery");
+const { User } = require("../Models/User");
 const orders = require("../Services/orders");
+const otp = require("../Services/otp");
+const { sendOtpEmail } = require("../Services/mailer");
 const { shiprocketConfigured } = require("../Services/shiprocket");
 const { indiaPostStatus, isActive: onIndiaPost } = require("../Services/indiaPost");
 const { sendInvoice } = require("./orderController");
@@ -10,6 +13,13 @@ const { schemas } = require("../Validators/orders");
 const { INDIA_STATES } = require("../Data/indiaStates");
 const { istDay } = require("../Services/salesAnalytics");
 const { AppError } = require("../Utils/AppError");
+
+function maskEmail(email) {
+  const [local, domain] = String(email || "").split("@");
+  if (!local || !domain) return email;
+  const head = local.slice(0, Math.min(2, local.length));
+  return `${head}${"•".repeat(Math.max(1, local.length - head.length))}@${domain}`;
+}
 
 const PAGE_SIZE = 25;
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -76,9 +86,39 @@ async function retryShipment(req, res) {
   res.json({ order: updated.toAdmin() });
 }
 
+// Step 1 of a refund: email the admin a 6-digit code for them to confirm the amount they're
+// about to send back. The challenge's payload locks the orderId + amount so the code can't be
+// reused on a different order or for a different value.
+async function refundChallenge(req, res) {
+  const order = await loadOrder(req.params.id);
+  const amount = req.body.amount ?? order.amounts.total;
+  if (amount < 1 || amount > order.amounts.total) throw AppError.badRequest("The refund can’t be more than the order total.", [{ path: "amount", message: "Too large" }]);
+  const admin = await User.findById(req.user.id).select("email");
+  if (!admin?.email) throw new AppError(409, "NO_ADMIN_EMAIL", "This admin account has no email set; a refund code can’t be sent.");
+  const { challenge, code } = await otp.createChallenge({
+    purpose: "refund",
+    email: admin.email,
+    user: admin._id,
+    payload: { orderId: String(order._id), amount },
+  });
+  await sendOtpEmail({ to: admin.email, code, purpose: "refund" });
+  res.json({ challengeId: challenge.challengeId, email: maskEmail(admin.email), expiresIn: otp.OTP_TTL_MS / 1000, amount });
+}
+
 async function refund(req, res) {
   const order = await loadOrder(req.params.id);
-  const updated = await orders.refundOrder(order, { ...req.body, by: req.user.id });
+  const { challengeId, code, ...rest } = req.body;
+  if (!challengeId || !code) throw AppError.badRequest("A refund code is required — start the refund again to request one.");
+  const admin = await User.findById(req.user.id).select("email");
+  const challenge = await otp.verifyChallenge({ challengeId, purpose: "refund", email: admin?.email, code });
+  if (!challenge.payload || challenge.payload.orderId !== String(order._id)) {
+    throw new AppError(400, "OTP_MISMATCH", "This code was issued for a different order. Please start the refund again.");
+  }
+  const amount = rest.amount ?? order.amounts.total;
+  if (challenge.payload.amount !== amount) {
+    throw new AppError(400, "OTP_MISMATCH", "The refund amount has changed since the code was sent. Please start the refund again.");
+  }
+  const updated = await orders.refundOrder(order, { ...rest, by: req.user.id });
   audit(req, { action: "order.refund", resourceId: order._id, before: { status: order.status, refund: order.refund?.toObject?.() ?? order.refund }, after: { status: updated.status, refund: updated.refund?.toObject?.() ?? updated.refund }, summary: order.orderNumber });
   res.json({ order: updated.toAdmin() });
 }
@@ -303,4 +343,4 @@ async function exportOrders(req, res) {
   res.json({ rows, truncated: list.length > MAX_EXPORT, limit: MAX_EXPORT });
 }
 
-module.exports = { exportPincodeRules, importPincodeRules, bulkPincodeRules, exportOrders, listOrders, getOrder, updateStatus, retryShipment, refund, invoice, getDelivery, updateDelivery, listPincodeRules, createPincodeRule, updatePincodeRule, deletePincodeRule };
+module.exports = { exportPincodeRules, importPincodeRules, bulkPincodeRules, exportOrders, listOrders, getOrder, updateStatus, retryShipment, refund, refundChallenge, invoice, getDelivery, updateDelivery, listPincodeRules, createPincodeRule, updatePincodeRule, deletePincodeRule };

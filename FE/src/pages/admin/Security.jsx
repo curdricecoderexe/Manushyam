@@ -655,6 +655,8 @@ function SettingsPanel() {
         </form>
         <Toggle checked={draft.blockScanners} disabled={busy} onChange={(v) => save({ blockScanners: v })} label="Refuse known attack tools (sqlmap, nikto, nuclei…)" />
         <Toggle checked={draft.alertAdmins} disabled={busy} onChange={(v) => save({ alertAdmins: v })} label="Notify admins about high-risk events" />
+        <Toggle checked={draft.customerLoginOtp} disabled={busy} onChange={(v) => save({ customerLoginOtp: v })} label="Email a 6-digit code to customers on every sign-in" />
+        <p className="-mt-2 text-xs text-ink-500">Staff and admins are always asked for a code — this only controls the extra step for customers.</p>
       </div>
     </Panel>
   );
