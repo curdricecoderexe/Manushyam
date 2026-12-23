@@ -27,7 +27,7 @@ function cartRoutes() {
   router.post("/wishlist", auth, write, validate({ body: schemas.wishlistAdd }), ctrl.addToWishlist);
   router.delete("/wishlist/:slug", auth, write, validate({ params: schemas.slugParam }), ctrl.removeFromWishlist);
 
-  // Coupons are admin-only (staff can't create discounts — PLAN.md M8).
+  // Coupons are admin-only (staff can't create discounts).
   const admin = [requireAuth, requireRole("admin")];
   const byId = validate({ params: require("../Validators/catalog").schemas.idParam });
   router.get("/admin/coupons", ...admin, ctrl.listCoupons);

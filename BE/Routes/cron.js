@@ -1,7 +1,7 @@
 const express = require("express");
 const { getEnv } = require("../Config/runtime");
 const { safeEqualText } = require("../Controller/webhookController");
-const { expireReservations } = require("../Services/orders");
+const { expireReservations, remindInstantOrders } = require("../Services/orders");
 const { releaseExpiredRedemptions } = require("../Services/coupons");
 const { syncShipments } = require("../Jobs/syncShipments");
 const { rollupRecent } = require("../Services/webAnalytics");
@@ -22,7 +22,8 @@ function cronRoutes() {
   router.post("/cleanup", requireCronSecret, async (req, res) => {
     const expiredOrders = await expireReservations();
     const releasedCoupons = await releaseExpiredRedemptions();
-    res.json({ expiredOrders, releasedCoupons });
+    const instantReminders = await remindInstantOrders();
+    res.json({ expiredOrders, releasedCoupons, instantReminders });
   });
   // Hourly: courier status fallback.
   router.post("/sync-shipments", requireCronSecret, async (req, res) => {

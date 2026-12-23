@@ -1,6 +1,6 @@
 // Launch catalogue and storefront content, taken from the design deck/canvas copy.
 // Images are served by the storefront from FE/public/images until Cloudinary uploads replace them.
-// Policy wording is a starting point — have it reviewed before go-live (PLAN.md go-live checklist).
+// Policy wording is a starting point — have it reviewed before go-live.
 
 const ALL_FREE_FROM = ["ayurvedic", "paraben", "sulfate", "silicone", "cruelty", "all-hair-types"];
 const INGREDIENTS = {
@@ -180,6 +180,42 @@ const faqs = [
   ["returns", "How long do refunds take?", "Prepaid refunds go back to the original method in 5–7 working days. COD refunds are sent to your UPI or bank account."],
   ["account", "Why do I get a code when I sign in?", "Every sign-in can be protected with a one-time code sent to your email, for your security."],
   ["account", "How do I delete my account?", "Go to My Account › Privacy and choose Delete account. Order records required for GST are anonymised."],
+  // More questions, for the chat assistant and the FAQ page. Every answer restates the policies, product
+  // data or site behaviour — nothing about pregnancy, children or side effects until the team supplies it.
+  ["product", "How do I use the hair oil?", "Part your hair and massage the oil gently into the scalp and roots. Leave it on for 30–60 minutes, or overnight. Then wash with ManushyaM Anti-Hairfall Shampoo or a mild, natural cleanser."],
+  ["product", "How often should I use it?", "2–3 times a week. For best results, keep it up for at least 8 weeks."],
+  ["product", "Can I leave the oil on overnight?", "Yes. Leave it on for 30–60 minutes or overnight, then rinse it out."],
+  ["product", "What are the ingredients?", "Herbs such as Korean Ginseng, Indian Bhringaraj and Curcumin, with Jojoba, Tea Tree, Peppermint and Sesame Seed oils. They are supported by Onion Seed, Bakuchiol, Biotin, Vitamin D, Pumpkin Seed Extract, Folic Acid and Pygeum Extract. See the Ingredients page for more."],
+  ["product", "What is included in each therapy and combo?", "Men Therapy: shampoo and Men Hair Oil, 100 ml each. Women Therapy: Women Hair Oil, 100 ml. Men Combo: shampoo, Men Hair Oil and a jute pouch. Women Combo: therapy kit, oils and a jute pouch."],
+  ["product", "Should I buy the therapy or the combo?", "The therapy is the simplest way to start. The combo is our complete routine and comes in a reusable jute pouch."],
+  ["product", "Can women use the men’s therapy?", "We recommend the range made for you: the Women range is tuned for women’s scalps, and the Men range adds Ginseng as a natural DHT blocker."],
+  ["product", "Does it contain parabens, sulfates or silicones?", "No. All our therapies are paraben, sulfate and silicone free."],
+  ["product", "Are your products cruelty free?", "Yes, our products are cruelty free. They are also made in India."],
+  ["product", "Is this a medicine?", "No. Our products are Ayurvedic cosmetics and are not intended to diagnose or treat any disease."],
+  ["product", "When should I see a doctor about hair fall?", "If hair fall is sudden, patchy or comes with other symptoms, please speak to a dermatologist. It can point to a condition that needs medical care."],
+  ["orders", "Do I need to register to order?", "Yes. You can fill your cart without one, then sign in or create a free account at checkout. It keeps your orders, tracking and invoices in one place."],
+  ["orders", "Do you deliver to my PIN code?", "We deliver to most PIN codes in India. Enter yours on the product page or at checkout to see delivery options and Cash on Delivery availability."],
+  ["orders", "Do you ship outside India?", "Not at the moment. We deliver only to addresses in India."],
+  ["orders", "Can I change my delivery address after ordering?", "You can’t edit the address on a placed order yourself. If it isn’t packed yet, cancel it from My Account › Orders and order again with the right address, or contact our team quickly."],
+  ["orders", "How many can I buy in one order?", "Up to 10 of each product in one order. For a bulk order, please contact our team."],
+  ["orders", "When will my order ship?", "We pack orders and hand them to the courier within 24 hours on working days. You’ll get an email with tracking when yours ships."],
+  ["payments", "How much do your products cost?", "The current price is shown on each product’s page under Solutions. Prices include GST."],
+  ["payments", "Is there an extra charge for Cash on Delivery?", "Any Cash on Delivery handling fee is shown at checkout before you place your order."],
+  ["payments", "Why can’t I choose Cash on Delivery?", "Cash on Delivery may be unavailable for your PIN code, or your order may be above the limit. Checkout shows the reason, and you can pay online instead."],
+  ["payments", "My payment failed but money was deducted. What now?", "Don’t worry. If money was deducted, it will be confirmed or refunded automatically within 5–7 working days. Your items stay in your cart so you can try again."],
+  ["payments", "Is online payment safe?", "Yes. Payments are handled securely by Razorpay. We never see your full card or UPI details."],
+  ["payments", "How do I use a coupon code?", "Open your cart, enter the code in the coupon box and apply it. The discount shows in your total. One coupon can be used per order."],
+  ["payments", "How do I download my invoice?", "Open My Account › Orders, choose the order and download the invoice. We also email it when your order is delivered."],
+  ["payments", "Do prices include GST?", "Yes. All prices are in rupees and include GST."],
+  ["returns", "Can I return an opened product?", "For hygiene reasons, opened personal-care products can’t be returned unless they are defective."],
+  ["returns", "What if I receive the wrong item?", "Contact us within 48 hours of delivery with photos of the package and product, and we will replace it or refund you."],
+  ["returns", "Can I cancel after my order has shipped?", "Once it has shipped you can’t cancel online. Refuse the delivery or contact our team. Refunds then follow our Returns policy."],
+  ["account", "I forgot my password. What should I do?", "Choose Forgot password on the sign-in page. We’ll email you a code to set a new one."],
+  ["account", "I didn’t receive my sign-in code", "Check your spam folder and that the email address is right, then ask for a new code on the same screen. If it still doesn’t arrive, contact our team."],
+  ["account", "How do I change my email or mobile number?", "Update your mobile number in My Account › Profile. To change your email address, please contact our team."],
+  ["account", "How do I write a review?", "Once your order is delivered, open it in My Account › Orders and choose Write a review."],
+  ["account", "How do I download my personal data?", "Go to My Account › Privacy to download a copy of your data."],
+  ["account", "How do I unsubscribe from your emails?", "Use the unsubscribe link at the bottom of any newsletter. You’ll still get emails about your orders."],
 ].map(([topic, question, answer], i) => ({ topic, question, answer, sortOrder: i }));
 
 const pages = [

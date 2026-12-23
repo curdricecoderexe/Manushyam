@@ -567,7 +567,7 @@ describe("reservation expiry (cron)", () => {
     const res = await place(s, { paymentMethod: "razorpay" });
     await Order.updateOne({ orderNumber: res.body.order.orderNumber }, { $set: { reservedUntil: new Date(Date.now() - 1000) } });
     const cron = await request(app).post("/api/cron/cleanup").set("x-cron-secret", CRON_SECRET);
-    expect(cron.body).toEqual({ expiredOrders: 1, releasedCoupons: 0 });
+    expect(cron.body).toEqual({ expiredOrders: 1, releasedCoupons: 0, instantReminders: 0 });
     expect(await stockOf(MEN)).toBe(120);
 
     const order = await Order.findOne({ orderNumber: res.body.order.orderNumber });

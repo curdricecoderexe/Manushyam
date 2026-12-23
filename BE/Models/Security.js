@@ -8,6 +8,7 @@ const SEVERITIES = ["info", "low", "medium", "high", "critical"];
 const EVENT_TYPES = [
   "auth.login",
   "auth.login_failed",
+  "auth.admin_key_invalid",
   "auth.locked",
   "auth.otp_failed",
   "auth.otp_locked",

@@ -214,7 +214,7 @@ describe("PIN rules CSV and bulk actions", () => {
     expect(out.headers["content-type"]).toContain("text/csv");
     const rows = parseCsv(out.text);
     expect(rows[0][0]).toBe("pincode");
-    expect(rows.find((r) => r[0] === "110")).toEqual(["110", "Delhi, NCR", "Delhi", "yes", "no", "49.5", "2", "5", "no", 'Region "110"', "yes"]);
+    expect(rows.find((r) => r[0] === "110")).toEqual(["110", "Delhi, NCR", "Delhi", "yes", "no", "49.5", "2", "5", "no", "no", 'Region "110"', "yes"]);
     const again = await request(app).post("/api/admin/pincode-rules/import").set(auth).attach("file", Buffer.from(out.text), "export.csv");
     expect(again.body).toEqual({ total: 2, created: 0, updated: 2 });
   });

@@ -24,6 +24,8 @@ function orderRoutes(env) {
   const placeLimit = limiter({ name: "place-order", windowMs: 15 * 60 * 1000, max: 20, keyByUser: true });
   // Order number + email lookups are guessable; keep them slow.
   const trackLimit = limiter({ name: "track-order", windowMs: 15 * 60 * 1000, max: 20 });
+  // Each claim asks Razorpay; a handful per order and customer is plenty.
+  const claimLimit = limiter({ name: "payment-claim", windowMs: 15 * 60 * 1000, max: 10, keyByUser: true });
 
   router.get("/delivery/check", pinLimit, validate({ query: schemas.deliveryCheck }), ctrl.checkDelivery);
   router.post("/track-order", trackLimit, validate({ body: schemas.track }), ctrl.trackOrder);
@@ -34,6 +36,8 @@ function orderRoutes(env) {
   router.get("/orders/:orderNumber", auth, byNumber, ctrl.getOrder);
   router.get("/orders/:orderNumber/invoice", auth, byNumber, ctrl.downloadInvoice);
   router.post("/orders/:orderNumber/payment/verify", auth, write, byNumber, validate({ body: schemas.verifyPayment }), ctrl.verifyPayment);
+  router.post("/orders/:orderNumber/payment/claim", auth, claimLimit, byNumber, validate({ body: schemas.claimPayment }), ctrl.claimPayment);
+  router.post("/orders/:orderNumber/payment/resume", auth, write, byNumber, ctrl.resumePayment);
   router.post("/orders/:orderNumber/payment/abandon", auth, write, byNumber, ctrl.abandonPayment);
   router.post("/orders/:orderNumber/cod/confirm", auth, limiters.otp(env.OTP_RATE_MAX), byNumber, validate({ body: schemas.codConfirm }), ctrl.confirmCod);
   router.post("/orders/:orderNumber/cod/resend", auth, limiters.otp(env.OTP_RATE_MAX), byNumber, ctrl.resendCod);

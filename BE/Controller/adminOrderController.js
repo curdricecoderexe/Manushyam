@@ -21,10 +21,11 @@ async function loadOrder(id) {
 }
 
 async function listOrders(req, res) {
-  const { status, paymentMethod, q, page } = req.validatedQuery;
+  const { status, paymentMethod, deliveryMethod, q, page } = req.validatedQuery;
   const filter = {};
   if (status) filter.status = status;
   if (paymentMethod) filter.paymentMethod = paymentMethod;
+  if (deliveryMethod) filter["delivery.method"] = deliveryMethod;
   if (q) {
     const rx = new RegExp(escapeRegex(q), "i");
     filter.$or = [{ orderNumber: rx }, { email: rx }, { "address.fullName": rx }, { "address.phone": rx }, { "shipment.awb": rx }];
@@ -148,13 +149,13 @@ async function deletePincodeRule(req, res) {
 
 // --- PIN rules: CSV import/export and bulk actions ---------------------------------------------
 
-const CSV_HEADER = ["pincode", "city", "state", "serviceable", "cod_available", "standard_fee_rupees", "eta_min_days", "eta_max_days", "express_available", "note", "active"];
+const CSV_HEADER = ["pincode", "city", "state", "serviceable", "cod_available", "standard_fee_rupees", "eta_min_days", "eta_max_days", "express_available", "instant_available", "note", "active"];
 const MAX_IMPORT_ROWS = 20000;
 const yesNo = (v) => (v === undefined ? "" : v ? "yes" : "no");
 
 async function exportPincodeRules(req, res) {
   const rules = await PincodeRule.find().sort({ pincode: 1 }).lean();
-  const rows = rules.map((r) => [r.pincode, r.city, r.state, yesNo(r.serviceable), yesNo(r.codAvailable), r.standardFee === undefined || r.standardFee === null ? "" : r.standardFee / 100, r.eta?.min, r.eta?.max, yesNo(r.expressAvailable), r.note, yesNo(r.isActive)]);
+  const rows = rules.map((r) => [r.pincode, r.city, r.state, yesNo(r.serviceable), yesNo(r.codAvailable), r.standardFee === undefined || r.standardFee === null ? "" : r.standardFee / 100, r.eta?.min, r.eta?.max, yesNo(r.expressAvailable), yesNo(r.instantAvailable), r.note, yesNo(r.isActive)]);
   res.set("Content-Type", "text/csv; charset=utf-8");
   res.set("Content-Disposition", `attachment; filename="manushyam-pincode-rules-${istDay(new Date())}.csv"`);
   res.send(toCsv(CSV_HEADER, rows));
@@ -197,6 +198,7 @@ function rowToRule(get, errors, line) {
     standardFee: parseNumber(get("standard_fee_rupees"), "standard_fee_rupees", errors, line, { paise: true }),
     eta: etaMin !== undefined && etaMax !== undefined ? { min: etaMin, max: etaMax } : undefined,
     expressAvailable: parseBool(get("express_available"), "express_available", errors, line),
+    instantAvailable: parseBool(get("instant_available"), "instant_available", errors, line),
     note: get("note").trim() || undefined,
     isActive: parseBool(get("active"), "active", errors, line),
   };

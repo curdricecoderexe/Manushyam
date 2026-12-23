@@ -46,4 +46,13 @@ async function seedCatalog() {
   return created;
 }
 
-module.exports = { seedCatalog };
+// Adds launch FAQs a store that is already running doesn't have yet (matched by question). Existing ones are
+// never changed; a launch FAQ that was deleted or reworded in the admin panel comes back, so run it once.
+async function addMissingFaqs() {
+  const have = new Set((await Faq.find().select("question").lean()).map((f) => f.question.trim().toLowerCase()));
+  const missing = data.faqs.filter((f) => !have.has(f.question.toLowerCase()));
+  if (missing.length) await Faq.insertMany(missing);
+  return missing.map((f) => f.question);
+}
+
+module.exports = { seedCatalog, addMissingFaqs };

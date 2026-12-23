@@ -275,3 +275,57 @@ describe("password reset", () => {
     expect(outbox.some((m) => m.subject.includes("password was changed"))).toBe(true);
   });
 });
+
+describe("admin sign-in URL (ADMIN_LOGIN_KEY)", () => {
+  const KEY = "k".repeat(20) + "0123456789abcdefABCDEF";
+  const keyed = buildApp({ ADMIN_LOGIN_KEY: KEY });
+
+  async function teamMember(role = "admin") {
+    const u = await registerUser(keyed);
+    await User.updateOne({ email: u.email }, { role });
+    return u;
+  }
+
+  it("signs staff and admins in with the key, always with an emailed code", async () => {
+    for (const role of ["staff", "admin"]) {
+      const u = await teamMember(role);
+      const res = await request(keyed).post("/api/auth/admin/login").send({ key: KEY, email: u.email, password: u.password });
+      expect(res.status).toBe(200);
+      expect(res.body.otpRequired).toBe(true);
+      expect(res.body.accessToken).toBeUndefined();
+      const verified = await request(keyed).post("/api/auth/login/verify").send({ challengeId: res.body.challengeId, code: lastCode(u.email) });
+      expect(verified.status).toBe(200);
+      expect(verified.body.user.role).toBe(role);
+    }
+  });
+
+  it("answers a wrong or missing key with a plain 404 before looking at the password", async () => {
+    const u = await teamMember();
+    const wrong = await request(keyed).post("/api/auth/admin/login").send({ key: KEY.replace("k", "x"), email: u.email, password: u.password });
+    expect(wrong.status).toBe(404);
+    expect(wrong.body.error.code).toBe("NOT_FOUND");
+    expect(outbox.filter((m) => m.to === u.email && m.meta?.code)).toHaveLength(1); // only the sign-up code
+    const missing = await request(keyed).post("/api/auth/admin/login").send({ email: u.email, password: u.password });
+    expect(missing.status).toBe(400);
+  });
+
+  it("refuses team accounts on the shopper page and customers on the admin page, like a wrong password", async () => {
+    const staff = await teamMember("staff");
+    const onStore = await request(keyed).post("/api/auth/login").send({ email: staff.email, password: staff.password });
+    expect(onStore.status).toBe(401);
+    expect(onStore.body.error.code).toBe("INVALID_CREDENTIALS");
+
+    const customer = await registerUser(keyed);
+    const onAdmin = await request(keyed).post("/api/auth/admin/login").send({ key: KEY, email: customer.email, password: customer.password });
+    expect(onAdmin.status).toBe(401);
+    expect(onAdmin.body.error.code).toBe("INVALID_CREDENTIALS");
+    expect((await request(keyed).post("/api/auth/login").send({ email: customer.email, password: customer.password })).status).toBe(200);
+  });
+
+  it("is closed when no key is configured", async () => {
+    const u = await registerUser(app);
+    await User.updateOne({ email: u.email }, { role: "admin" });
+    const res = await request(app).post("/api/auth/admin/login").send({ key: KEY, email: u.email, password: u.password });
+    expect(res.status).toBe(404);
+  });
+});

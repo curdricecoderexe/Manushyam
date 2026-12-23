@@ -43,7 +43,6 @@ function requireRole(...roles) {
     if (!roles.includes(req.user.role)) return next(AppError.forbidden());
     return next();
   };
-  middleware.roles = roles; // read by Scripts/openapi.js
   return middleware;
 }
 

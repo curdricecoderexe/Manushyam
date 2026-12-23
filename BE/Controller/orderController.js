@@ -75,6 +75,18 @@ async function abandonPayment(req, res) {
   res.json({ order: cancelled.toCustomer() });
 }
 
+// "I paid but my order isn't confirmed": checks Razorpay (with the pasted payment id, if given).
+async function claimPayment(req, res) {
+  const order = await loadOwnOrder(req);
+  const { order: updated, result } = await orders.claimPayment(order, { paymentId: req.body.paymentId, source: "customer", by: req.user.id });
+  res.json({ order: updated.toCustomer(), result });
+}
+
+// Reopens the payment window for an order still waiting for payment.
+async function resumePayment(req, res) {
+  res.json(await orders.resumePayment(await loadOwnOrder(req)));
+}
+
 async function confirmCod(req, res) {
   const order = await orders.confirmCod(await loadOwnOrder(req), req.body.code);
   res.json({ order: order.toCustomer() });
@@ -117,4 +129,4 @@ async function trackOrder(req, res) {
   res.json({ order: order.toTracking() });
 }
 
-module.exports = { checkDelivery, quote, placeOrder, listOrders, getOrder, verifyPayment, abandonPayment, confirmCod, resendCod, cancelOrder, downloadInvoice, trackOrder, sendInvoice };
+module.exports = { checkDelivery, quote, placeOrder, listOrders, getOrder, verifyPayment, abandonPayment, claimPayment, resumePayment, confirmCod, resendCod, cancelOrder, downloadInvoice, trackOrder, sendInvoice };

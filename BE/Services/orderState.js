@@ -7,7 +7,8 @@ const TRANSITIONS = {
   paid: ["processing", "packed", "cancelled"],
   cod_confirmed: ["processing", "packed", "cancelled"],
   processing: ["packed", "cancelled"],
-  packed: ["shipped", "rto", "cancelled"],
+  // A local rider (instant delivery) takes the parcel straight out for delivery.
+  packed: ["shipped", "out_for_delivery", "rto", "cancelled"],
   shipped: ["out_for_delivery", "delivered", "rto"],
   out_for_delivery: ["delivered", "rto"],
   delivered: ["refunded"],

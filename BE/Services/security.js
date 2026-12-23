@@ -219,6 +219,7 @@ async function saveEvent(event) {
 
 const LABELS = {
   "auth.locked": "Account locked after repeated failed sign-ins",
+  "auth.admin_key_invalid": "Admin sign-in tried with a wrong link",
   "auth.otp_locked": "Verification code locked after repeated wrong codes",
   "auth.token_reuse": "Stolen session token reused — session revoked",
   "ip.auto_blocked": "IP blocked automatically",

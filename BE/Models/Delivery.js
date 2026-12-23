@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 
 const paise = { type: Number, min: 0, max: 500000, validate: { validator: Number.isInteger, message: "must be whole paise" } };
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const eta = { _id: false, min: { type: Number, min: 0, max: 30 }, max: { type: Number, min: 0, max: 30 } };
 
 // One document (`_id: "delivery"`) of store-wide delivery and COD rules, editable by admins.
@@ -11,6 +12,20 @@ const deliverySettingsSchema = new mongoose.Schema(
     // Free standard delivery at or above this order value (0 = no threshold; the standard fee applies, which is 0 at launch).
     freeShippingThreshold: { ...paise, max: 10_000_000 },
     express: { _id: false, enabled: Boolean, fee: paise, eta },
+    // Same-day local delivery (own rider or a hyperlocal partner) to PIN codes whose rule allows it,
+    // offered only on the listed days between opensAt and cutoffAt (India time, "HH:MM").
+    instant: {
+      _id: false,
+      enabled: Boolean,
+      fee: paise,
+      etaHours: { _id: false, min: { type: Number, min: 0, max: 24 }, max: { type: Number, min: 0, max: 24 } },
+      opensAt: { type: String, match: HHMM },
+      cutoffAt: { type: String, match: HHMM },
+      days: { type: [{ type: Number, min: 0, max: 6 }], default: undefined },
+      codAvailable: Boolean,
+      maxOrder: { ...paise, max: 10_000_000 },
+      maxWeightGrams: { type: Number, min: 0, max: 100000 },
+    },
     cod: { _id: false, enabled: Boolean, fee: paise, maxOrder: { ...paise, max: 10_000_000 } },
     minOrder: { ...paise, max: 10_000_000 },
     // Deliver to PIN codes without an explicit rule (Shiprocket still has to cover them when configured).
@@ -30,6 +45,8 @@ const pincodeRuleSchema = new mongoose.Schema(
     standardFee: paise, // empty = use the store-wide fee
     eta,
     expressAvailable: { type: Boolean, default: true },
+    // Instant (same-day local) delivery is opt-in per PIN code / region.
+    instantAvailable: { type: Boolean, default: false },
     note: { type: String, trim: true, maxlength: 140 },
     isActive: { type: Boolean, default: true },
   },
@@ -49,6 +66,8 @@ const DELIVERY_DEFAULTS = {
   standard: { fee: 0, eta: { min: 3, max: 7 } },
   freeShippingThreshold: 0,
   express: { enabled: false, fee: 9900, eta: { min: 1, max: 3 } },
+  // Mon–Sat, 9 AM to 6 PM; 0 = no order-value / weight limit.
+  instant: { enabled: false, fee: 14900, etaHours: { min: 2, max: 4 }, opensAt: "09:00", cutoffAt: "18:00", days: [1, 2, 3, 4, 5, 6], codAvailable: true, maxOrder: 0, maxWeightGrams: 0 },
   cod: { enabled: true, fee: 0, maxOrder: 500000 },
   minOrder: 0,
   serviceByDefault: true,
@@ -65,4 +84,4 @@ async function getDeliverySettings() {
   return merged;
 }
 
-module.exports = { DeliverySettings, PincodeRule, DELIVERY_DEFAULTS, getDeliverySettings };
+module.exports = { DeliverySettings, PincodeRule, DELIVERY_DEFAULTS, getDeliverySettings, HHMM };
