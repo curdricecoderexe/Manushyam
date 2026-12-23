@@ -7,7 +7,7 @@ import { lastSocket } from "../../test/fakeSocket";
 import { describeAgent, flag, looksLikeIp } from "../../lib/security";
 
 const staff = { ...customer, id: "s1", email: "staff@example.com", role: "staff" };
-const SETTINGS = { autoBlock: true, threshold: 30, windowMinutes: 10, blockHours: 24, blockScanners: true, alertAdmins: true };
+const SETTINGS = { autoBlock: true, threshold: 30, windowMinutes: 10, blockHours: 24, blockScanners: true, alertAdmins: true, customerLoginOtp: true };
 const now = new Date().toISOString();
 const event = (o = {}) => ({ id: "e1", type: "threat.sqli", severity: "high", ip: "203.0.113.10", country: "IN", method: "GET", path: "/api/products", status: 403, userAgent: "curl/8.0", details: { rule: "sqli-union", field: "query.q", sample: "1 UNION SELECT" }, createdAt: now, user: null, account: null, ...o });
 

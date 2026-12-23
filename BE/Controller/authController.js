@@ -7,7 +7,7 @@ const tokens = require("../Services/tokens");
 const mailer = require("../Services/mailer");
 const { invalidateUser } = require("../Services/userCache");
 const { AppError } = require("../Utils/AppError");
-const { recordEvent } = require("../Services/security");
+const { recordEvent, getSettings: getSecuritySettings } = require("../Services/security");
 
 const MAX_FAILED_LOGINS = 8;
 const LOCK_MS = 15 * 60 * 1000;
@@ -129,7 +129,10 @@ async function passwordLogin(req, res, entry) {
     throw new AppError(401, "INVALID_CREDENTIALS", "Email or password is incorrect.");
   }
 
-  const needsOtp = user.role !== "customer" || req.app.locals.env.CUSTOMER_LOGIN_OTP;
+  // Customers confirm with a code only when the admin has turned it on in
+  // Admin → Security → Blocklist & settings (default: on). Staff/admin skip OTP.
+  const securitySettings = await getSecuritySettings().catch(() => ({ customerLoginOtp: true }));
+  const needsOtp = user.role === "customer" && securitySettings.customerLoginOtp;
   if (needsOtp) {
     const { challenge, code } = await otp.createChallenge({ purpose: "login", email: user.email, user: user._id });
     await mailer.sendOtpEmail({ to: user.email, code, purpose: "login" });

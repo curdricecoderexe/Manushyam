@@ -56,6 +56,7 @@ function adminOrderRoutes() {
   router.post("/boxes", ...admin, write, validate({ body: schemas.boxSize }), shipping.createBox);
   router.patch("/boxes/:id", ...admin, write, byId, validate({ body: schemas.boxSizeUpdate }), shipping.updateBox);
   router.delete("/boxes/:id", ...admin, write, byId, shipping.deleteBox);
+  router.post("/orders/:id/refund/challenge", ...admin, write, byId, validate({ body: schemas.refundChallenge }), ctrl.refundChallenge);
   router.post("/orders/:id/refund", ...admin, write, byId, validate({ body: schemas.refund }), ctrl.refund);
 
   router.get("/delivery", ...admin, ctrl.getDelivery);

@@ -16,6 +16,7 @@ function adminPaymentRoutes() {
   const admin = [requireAuth, requireRole("admin")];
 
   router.get("/payments/status", ...admin, ctrl.status);
+  router.patch("/payments/settings", ...admin, write, validate({ body: schemas.paymentSettingsUpdate }), ctrl.updateSettings);
   router.get("/payments/webhooks", ...admin, validate({ query: schemas.webhookListQuery }), ctrl.listWebhooks);
   router.get("/payments/webhooks/:id", ...admin, byId, ctrl.getWebhook);
   router.post("/payments/webhooks/:id/replay", ...admin, write, byId, ctrl.replayWebhook);

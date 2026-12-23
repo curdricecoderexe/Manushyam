@@ -19,6 +19,13 @@ const schemas = {
       page: z.coerce.number().int().min(1).max(500).default(1),
     })
     .strict(),
+  paymentSettingsUpdate: z
+    .object({
+      autoRefundOnCancel: z.boolean().optional(),
+      codEnabled: z.boolean().optional(),
+    })
+    .strict()
+    .refine((v) => Object.keys(v).length > 0, { message: "Set at least one toggle" }),
 };
 
 module.exports = { schemas };

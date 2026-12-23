@@ -89,15 +89,20 @@ describe("login", () => {
   });
 
   it("can skip the code for customers but never for staff", async () => {
-    const noOtpApp = buildApp({ CUSTOMER_LOGIN_OTP: "false" });
-    const customer = await registerUser(noOtpApp);
-    const direct = await request(noOtpApp).post("/api/auth/login").send({ email: customer.email, password: customer.password });
+    // The admin controls this from Admin → Security → Blocklist & settings (SecuritySettings doc).
+    const { SecuritySettings } = require("../Models/Security.js");
+    const security = require("../Services/security.js");
+    await SecuritySettings.findOneAndUpdate({ _id: "security" }, { $set: { customerLoginOtp: false } }, { upsert: true });
+    security.resetSecurityState();
+
+    const customer = await registerUser(app);
+    const direct = await request(app).post("/api/auth/login").send({ email: customer.email, password: customer.password });
     expect(direct.body.otpRequired).toBe(false);
     expect(direct.body.accessToken).toBeTruthy();
 
-    const staff = await registerUser(noOtpApp);
+    const staff = await registerUser(app);
     await User.updateOne({ email: staff.email }, { role: "staff" });
-    const staffLogin = await request(noOtpApp).post("/api/auth/login").send({ email: staff.email, password: staff.password });
+    const staffLogin = await request(app).post("/api/auth/login").send({ email: staff.email, password: staff.password });
     expect(staffLogin.body.otpRequired).toBe(true);
     expect(staffLogin.body.accessToken).toBeUndefined();
   });

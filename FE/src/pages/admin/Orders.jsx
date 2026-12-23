@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import { Download, ExternalLink, Search } from "lucide-react";
+import { CheckCircle2, ClipboardCheck, Clock, Copy, CreditCard, Download, ExternalLink, History as HistoryIcon, Loader2, Mail, MapPin, Package, PackageCheck, Phone, Search, Truck, User2 } from "lucide-react";
 import { AdminPage, Panel } from "../../components/admin/AdminPage";
 import { DataTable, ErrorNote, Pager } from "../../components/admin/controls";
 import { Dialog } from "../../components/ui/Dialog";
@@ -10,7 +10,7 @@ import { useAuth } from "../../auth/context";
 import { useToast } from "../../toast/context";
 import { api, downloadFile } from "../../lib/api";
 import { downloadCsv, downloadExcel, today } from "../../lib/exporters";
-import { STATUS_LABELS, STATUS_TONES, formatDate, formatDateTime } from "../../lib/orders";
+import { STATUS_LABELS, STATUS_TONES, TIMELINE, formatDate, formatDateTime, reachedStep } from "../../lib/orders";
 
 // Customers see both as "Confirmed"; staff filtering needs to tell them apart.
 const FILTER_LABELS = { paid: "Confirmed · prepaid", cod_confirmed: "Confirmed · COD" };
@@ -100,21 +100,95 @@ function RefundForm({ order, onDone }) {
   const [reference, setReference] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function submit(e) {
+  const [challenge, setChallenge] = useState(null);
+  const [code, setCode] = useState("");
+
+  async function requestCode(e) {
     e.preventDefault();
     setBusy(true);
     setError("");
     try {
       const paise = Math.round(Number(amount) * 100);
-      const { order: updated } = await api(`/api/admin/orders/${order.id}/refund`, { method: "POST", body: { amount: paise, ...(note ? { note } : {}), ...(reference ? { reference } : {}) } });
+      const res = await api(`/api/admin/orders/${order.id}/refund/challenge`, { method: "POST", body: { amount: paise } });
+      setChallenge({ ...res, amount: paise });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmRefund(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const { order: updated } = await api(`/api/admin/orders/${order.id}/refund`, {
+        method: "POST",
+        body: {
+          amount: challenge.amount,
+          ...(note ? { note } : {}),
+          ...(reference ? { reference } : {}),
+          challengeId: challenge.challengeId,
+          code,
+        },
+      });
       onDone(updated, cod ? "Refund recorded." : "Refund started with Razorpay.");
     } catch (err) {
       setError(err.message);
       setBusy(false);
     }
   }
+
+  if (challenge) {
+    return (
+      <form onSubmit={confirmRefund} className="flex flex-col gap-3 rounded-md border border-danger-600/30 bg-danger-50/40 p-3" aria-label="Confirm refund">
+        <div className="flex items-start gap-2 text-sm text-cocoa-900">
+          <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-danger-600 text-white" aria-hidden="true">✓</span>
+          <p>
+            A 6-digit code was emailed to <span className="font-mono font-semibold">{challenge.email}</span>. Enter it below to refund{" "}
+            <span className="font-semibold">₹{(challenge.amount / 100).toFixed(2)}</span> on order{" "}
+            <span className="font-mono">{order.orderNumber}</span>.
+          </p>
+        </div>
+        <Field
+          label="Code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={6}
+          pattern="\d{6}"
+          value={code}
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+          autoFocus
+        />
+        {error && (
+          <p role="alert" className="text-sm text-danger-600">
+            {error}
+          </p>
+        )}
+        <div className="flex gap-2">
+          <Button type="submit" size="sm" variant="danger" disabled={busy || code.length !== 6}>
+            {cod ? "Confirm refund" : "Confirm & refund via Razorpay"}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setChallenge(null);
+              setCode("");
+              setError("");
+            }}
+          >
+            Back
+          </Button>
+        </div>
+      </form>
+    );
+  }
+
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3 rounded-md border border-sand-400 bg-cream-50 p-3" aria-label="Refund">
+    <form onSubmit={requestCode} className="flex flex-col gap-3 rounded-md border border-sand-400 bg-cream-50 p-3" aria-label="Refund">
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Amount (₹)" type="number" min="1" step="0.01" max={order.amounts.total / 100} value={amount} onChange={(e) => setAmount(e.target.value)} />
         {cod && <Field label="Bank / UPI reference" required value={reference} onChange={(e) => setReference(e.target.value)} hint="COD refunds are paid manually" />}
@@ -125,10 +199,221 @@ function RefundForm({ order, onDone }) {
           {error}
         </p>
       )}
+      <p className="text-xs text-ink-500">For your protection, we'll email you a 6-digit code to confirm this refund.</p>
       <Button type="submit" size="sm" variant="danger" disabled={busy}>
-        {cod ? "Record refund" : "Refund via Razorpay"}
+        {cod ? "Email a code to continue" : "Email a code to continue"}
       </Button>
     </form>
+  );
+}
+
+// --- Order drawer building blocks --------------------------------------------
+
+function relTime(iso) {
+  const ms = Date.now() - new Date(iso).getTime();
+  if (ms < 0) return "just now";
+  const min = Math.round(ms / 60000);
+  if (min < 60) return `${Math.max(1, min)} min ago`;
+  const hr = Math.round(min / 60);
+  if (hr < 48) return `${hr} h ago`;
+  return `${Math.round(hr / 24)} d ago`;
+}
+
+const STEP_ICONS = {
+  confirmed: ClipboardCheck,
+  processing: Loader2,
+  packed: Package,
+  shipped: Truck,
+  out_for_delivery: MapPin,
+  delivered: PackageCheck,
+};
+
+function shortStepTime(iso) {
+  const d = new Date(iso);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) {
+    return d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+  }
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
+function OrderStepper({ order }) {
+  const terminal = ["cancelled", "rto", "refunded"].includes(order.status);
+  const reached = reachedStep(order);
+  const terminalLabel = terminal ? STATUS_LABELS[order.status] : null;
+  const total = TIMELINE.length;
+  const progress = Math.max(0, Math.min(1, terminal ? (reached + 1) / total : reached / (total - 1)));
+
+  const stepTime = new Map();
+  (order.history ?? []).forEach((h) => {
+    TIMELINE.forEach((step) => {
+      if (step.statuses.includes(h.status) && !stepTime.has(step.key)) {
+        stepTime.set(step.key, h.at);
+      }
+    });
+  });
+
+  return (
+    <div className="relative overflow-hidden rounded-2xl border border-sand-400/80 bg-gradient-to-br from-white via-cream-50/40 to-cream-100/50 px-5 py-6 shadow-[0_1px_2px_rgba(60,40,10,0.04),0_8px_24px_-16px_rgba(60,40,10,0.15)] sm:px-7">
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-500">Fulfilment</p>
+          <p className="font-serif text-base text-cocoa-900">
+            {terminal ? terminalLabel : STATUS_LABELS[order.status]}
+          </p>
+        </div>
+        <div className="flex items-center gap-2 text-[11px] font-medium text-ink-500">
+          <div className="hidden h-1.5 w-24 overflow-hidden rounded-full bg-sand-400/60 sm:block">
+            <div
+              className={cn("h-full rounded-full transition-all", terminal ? "bg-danger-600/70" : "bg-gradient-to-r from-gold-500 to-gold-700")}
+              style={{ width: `${Math.round(progress * 100)}%` }}
+            />
+          </div>
+          <span className="tabular-nums">{Math.round(progress * 100)}%</span>
+        </div>
+      </div>
+
+      <div role="list" aria-label="Order progress" className="relative flex items-start gap-1 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {TIMELINE.map((step, i) => {
+          const done = terminal ? i <= reached : i < reached;
+          const current = !terminal && i === reached;
+          const connectorFilled = terminal ? i <= reached - 1 : i < reached;
+          const Icon = STEP_ICONS[step.key] ?? CheckCircle2;
+          const t = stepTime.get(step.key);
+          return (
+            <Fragment key={step.key}>
+              <div
+                role="listitem"
+                aria-current={current ? "step" : undefined}
+                className="relative flex w-16 shrink-0 flex-col items-center gap-2 sm:w-24"
+              >
+                <div className="relative flex h-11 w-11 items-center justify-center">
+                  {current && (
+                    <span aria-hidden="true" className="absolute inset-0 animate-ping rounded-full bg-gold-500 opacity-25" />
+                  )}
+                  <span
+                    className={cn(
+                      "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all",
+                      done && !current && "bg-gradient-to-br from-gold-500 to-gold-700 text-white shadow-md shadow-gold-600/30",
+                      current && "bg-white text-gold-700 shadow-lg ring-2 ring-gold-600 ring-offset-2 ring-offset-cream-50",
+                      !done && !current && "border border-dashed border-sand-400 bg-white/80 text-ink-500",
+                      terminal && !done && "border-sand-400/60"
+                    )}
+                    aria-hidden="true"
+                  >
+                    {done && !current ? (
+                      <CheckCircle2 className="h-5 w-5" strokeWidth={2.4} />
+                    ) : (
+                      <Icon
+                        className={cn("h-[18px] w-[18px]", current && step.key === "processing" && "animate-spin")}
+                        strokeWidth={2}
+                      />
+                    )}
+                  </span>
+                </div>
+                <span
+                  className={cn(
+                    "text-center text-[11px] leading-tight",
+                    current && "font-semibold text-gold-700",
+                    done && !current && "font-medium text-cocoa-900",
+                    !done && !current && "text-ink-500"
+                  )}
+                >
+                  {step.label}
+                </span>
+                <span
+                  className={cn(
+                    "text-center text-[9px] uppercase tracking-wide",
+                    current ? "text-gold-700" : "text-ink-500"
+                  )}
+                >
+                  {current ? "Now" : t && done ? shortStepTime(t) : "—"}
+                </span>
+              </div>
+              {i < TIMELINE.length - 1 && (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "mt-[22px] h-[3px] min-w-[16px] flex-1 rounded-full transition-colors",
+                    connectorFilled ? "bg-gradient-to-r from-gold-500 to-gold-700" : "bg-sand-400/60"
+                  )}
+                />
+              )}
+            </Fragment>
+          );
+        })}
+      </div>
+
+      {terminalLabel && (
+        <p className="mt-5 flex items-center gap-2 rounded-lg border border-danger-600/20 bg-danger-50 px-3 py-2 text-xs text-danger-600">
+          <span aria-hidden="true" className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-danger-600" />
+          {terminalLabel} — stopped after <span className="font-semibold">{reached >= 0 ? TIMELINE[reached].label : "placement"}</span>.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function InfoTile({ icon, label, value }) {
+  return (
+    <div className="flex items-center gap-2.5 rounded-md border border-sand-400 bg-white px-3 py-2.5">
+      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-cream-100 text-gold-700" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[10px] uppercase tracking-wide text-ink-500">{label}</span>
+        <span className="block truncate text-sm font-semibold text-cocoa-900">{value}</span>
+      </span>
+    </div>
+  );
+}
+
+function SectionCard({ title, icon, action, children, className }) {
+  return (
+    <section className={cn("flex flex-col gap-3 rounded-md border border-sand-400 bg-white p-4", className)}>
+      <header className="flex items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 font-serif text-base text-cocoa-900">
+          {icon && (
+            <span className="text-gold-700" aria-hidden="true">
+              {icon}
+            </span>
+          )}
+          {title}
+        </h3>
+        {action}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+function CopyChip({ icon, label, href, copy }) {
+  const value = copy ?? label;
+  const onCopy = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (navigator.clipboard) navigator.clipboard.writeText(value).catch(() => {});
+  };
+  return (
+    <a
+      href={href}
+      target={href?.startsWith("http") ? "_blank" : undefined}
+      rel="noopener noreferrer"
+      className="group inline-flex max-w-full items-center gap-2 rounded-full border border-sand-400 bg-cream-50 px-3 py-1.5 text-xs text-cocoa-900 hover:border-gold-700 hover:text-gold-700"
+    >
+      <span className="text-gold-700" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="truncate">{label}</span>
+      <button
+        type="button"
+        onClick={onCopy}
+        aria-label={`Copy ${label}`}
+        className="ml-0.5 rounded-sm p-0.5 opacity-60 hover:opacity-100 focus:opacity-100 focus:outline-none"
+      >
+        <Copy className="h-3 w-3" />
+      </button>
+    </a>
   );
 }
 
@@ -216,49 +501,65 @@ function OrderPanel({ orderId, onChanged }) {
   const packBody = { ...(books && boxId && !onIndiaPost ? { boxId } : {}), ...(choosePartner ? { partner, ...(partner === "india_post" && articleNumber.trim() ? { articleNumber } : {}) } : {}) };
   const refundable = isAdmin && ["cancelled", "delivered", "rto"].includes(order.status) && !["pending", "processed"].includes(order.refund?.status) && (order.paymentMethod === "cod" ? order.status === "delivered" : Boolean(order.payment?.capturedAt));
 
+  const itemCount = order.items.reduce((n, i) => n + i.qty, 0);
+  const deliveryValue = s.courier || (instant ? "Instant" : order.delivery?.method === "express" ? "Express" : "Standard");
+
   return (
-    <div className="flex flex-col gap-5 p-5 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="text-xs text-ink-500">Placed {formatDateTime(order.createdAt)}</p>
-          <p className="text-ink-700">
-            {PAYMENT[order.paymentMethod]} · {formatPaise(a.total)}
-            {order.invoiceNumber && ` · Invoice ${order.invoiceNumber}`}
-          </p>
+    <div className="flex flex-col gap-5 bg-cream-50 pb-6 text-sm">
+      <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-sand-400 bg-white/95 px-5 py-4 backdrop-blur">
+        <div className="flex-1">
+          <p className="text-[11px] uppercase tracking-wide text-ink-500">Placed</p>
+          <p className="text-sm font-medium text-cocoa-900">{formatDateTime(order.createdAt)}</p>
+          {order.invoiceNumber && <p className="font-mono text-[11px] text-ink-500">Invoice {order.invoiceNumber}</p>}
         </div>
-        <span className="flex items-center gap-2">
+        <div className="text-right">
+          <p className="text-[11px] uppercase tracking-wide text-ink-500">Total</p>
+          <p className="font-serif text-xl text-cocoa-900 tabular-nums">{formatPaise(a.total)}</p>
+        </div>
+        <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
           <InstantBadge order={order} />
           <StatusPill tone={STATUS_TONES[order.status]}>{STATUS_LABELS[order.status]}</StatusPill>
-        </span>
+        </div>
+      </div>
+
+      <div className="px-5">
+        <OrderStepper order={order} />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 px-5 sm:grid-cols-4">
+        <InfoTile icon={<CreditCard className="h-4 w-4" />} label="Payment" value={PAYMENT[order.paymentMethod]} />
+        <InfoTile icon={<Package className="h-4 w-4" />} label="Items" value={`${itemCount} unit${itemCount === 1 ? "" : "s"}`} />
+        <InfoTile icon={<Clock className="h-4 w-4" />} label="Age" value={relTime(order.createdAt)} />
+        <InfoTile icon={<Truck className="h-4 w-4" />} label="Delivery" value={deliveryValue} />
       </div>
 
       {instant && ["paid", "cod_confirmed", "processing", "packed"].includes(order.status) && (
-        <p role="status" className="rounded-md border border-gold-300 bg-gold-50 px-3 py-2">
+        <p role="status" className="mx-5 rounded-md border border-gold-300 bg-gold-50 px-3 py-2">
           Instant delivery{order.delivery.promisedBy ? ` — promised by ${timeOf(order.delivery.promisedBy)} today` : ""}. Pack it and hand it to a local rider (or pick another courier below).
         </p>
       )}
       {s.rider?.name && (
-        <p className="text-ink-700">
-          Rider: {s.rider.name}
+        <p className="mx-5 text-ink-700">
+          Rider: <span className="font-medium text-cocoa-900">{s.rider.name}</span>
           {s.rider.phone ? ` · +91 ${s.rider.phone}` : ""}
           {s.courier ? ` · ${s.courier}` : ""}
         </p>
       )}
 
       {error && (
-        <p role="alert" className="rounded-md border border-danger-600/30 bg-danger-50 px-3 py-2 text-danger-600">
+        <p role="alert" className="mx-5 rounded-md border border-danger-600/30 bg-danger-50 px-3 py-2 text-danger-600">
           {error}
         </p>
       )}
       {order.refund?.status && order.refund.status !== "none" && (
-        <p className="rounded-md bg-gold-50 px-3 py-2">
+        <p className="mx-5 rounded-md bg-gold-50 px-3 py-2">
           Refund {order.refund.status}
           {order.refund.amount ? ` · ${formatPaise(order.refund.amount)}` : ""}
           {order.refund.reference ? ` · ref ${order.refund.reference}` : ""}
         </p>
       )}
 
-      <section aria-label="Next steps" className="flex flex-col gap-2">
+      <section aria-label="Next steps" className="flex flex-col gap-2 px-5">
         <div className="flex flex-wrap gap-2">
           {next.map((to) =>
             to === "shipped" ? (
@@ -323,98 +624,116 @@ function OrderPanel({ orderId, onChanged }) {
         {mode === "refund" && <RefundForm order={order} onDone={applied} />}
       </section>
 
-      <PaymentPanel order={order} isAdmin={isAdmin} onOrder={(updated, message) => applied(updated, message)} />
+      <div className="px-5">
+        <PaymentPanel order={order} isAdmin={isAdmin} onOrder={(updated, message) => applied(updated, message)} />
+      </div>
 
       {indiaPost && partner === "india_post" && (
-        <IndiaPostPanel order={order} indiaPost={indiaPost} boxId={boxId} setBoxId={setBoxId} articleNumber={articleNumber} setArticleNumber={setArticleNumber} onOrder={(updated, message) => applied(updated, message)} />
+        <div className="px-5">
+          <IndiaPostPanel order={order} indiaPost={indiaPost} boxId={boxId} setBoxId={setBoxId} articleNumber={articleNumber} setArticleNumber={setArticleNumber} onOrder={(updated, message) => applied(updated, message)} />
+        </div>
       )}
-      {((partner !== "india_post" && partner !== "local") || order.status === "delivered") && <ShiprocketPanel order={order} shiprocket={shiprocket} isAdmin={isAdmin} boxId={boxId} setBoxId={setBoxId} onRetryBooking={retryBooking} onOrder={(updated, message) => applied(updated, message)} />}
-
-      <section aria-label="Items">
-        <ul className="divide-y divide-sand-400 rounded-md border border-sand-400">
-          {order.items.map((i) => (
-            <li key={i.sku} className="flex items-center gap-3 px-3 py-2.5">
-              {i.image?.url ? (
-                <img src={i.image.url} alt={i.image.alt || i.name} loading="lazy" className="h-14 w-14 shrink-0 rounded-md border border-sand-400 bg-cream-100 object-cover" />
-              ) : (
-                <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-md border border-sand-400 bg-cream-100 text-[10px] text-ink-500" aria-hidden="true">
-                  No image
-                </span>
-              )}
-              <span className="min-w-0 flex-1">
-                <a href={`/solutions/${i.slug}`} target="_blank" rel="noopener noreferrer" className="font-medium text-cocoa-900 hover:text-gold-700">
-                  {i.name}
-                </a>
-                {i.variantLabel && <span className="text-ink-500"> · {i.variantLabel}</span>}
-                <span className="block font-mono text-xs text-ink-500">
-                  {i.sku} · {formatPaise(i.price)} × {i.qty}
-                </span>
-              </span>
-              <span className="tabular-nums">{formatPaise(i.lineTotal)}</span>
-            </li>
-          ))}
-        </ul>
-        <dl className="ml-auto mt-2 grid max-w-[260px] grid-cols-2 gap-1 text-right">
-          <dt className="text-ink-500">Subtotal</dt>
-          <dd>{formatPaise(a.subtotal)}</dd>
-          {a.discount > 0 && (
-            <>
-              <dt className="text-ink-500">Discount {order.coupon?.code}</dt>
-              <dd>− {formatPaise(a.discount)}</dd>
-            </>
-          )}
-          <dt className="text-ink-500">Shipping</dt>
-          <dd>{a.shipping ? formatPaise(a.shipping) : "Free"}</dd>
-          {a.codFee > 0 && (
-            <>
-              <dt className="text-ink-500">COD fee</dt>
-              <dd>{formatPaise(a.codFee)}</dd>
-            </>
-          )}
-          <dt className="font-semibold text-cocoa-900">Total</dt>
-          <dd className="font-semibold text-cocoa-900">{formatPaise(a.total)}</dd>
-        </dl>
-      </section>
-
-      <section aria-label="Customer" className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <h3 className="mb-1 font-serif text-base text-cocoa-900">Ship to</h3>
-          <p>{order.address.fullName}</p>
-          <p>{[order.address.line1, order.address.line2, order.address.landmark].filter(Boolean).join(", ")}</p>
-          <p>
-            {order.address.city}, {order.address.state} {order.address.pincode}
-          </p>
-          <a href={mapsUrl(order.address)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-gold-700">
-            Open in Google Maps <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
+      {((partner !== "india_post" && partner !== "local") || order.status === "delivered") && (
+        <div className="px-5">
+          <ShiprocketPanel order={order} shiprocket={shiprocket} isAdmin={isAdmin} boxId={boxId} setBoxId={setBoxId} onRetryBooking={retryBooking} onOrder={(updated, message) => applied(updated, message)} />
         </div>
-        <div>
-          <h3 className="mb-1 font-serif text-base text-cocoa-900">Contact</h3>
-          <p>{order.customerName}</p>
-          <p>
-            <a href={`mailto:${order.email}`}>{order.email}</a>
-          </p>
-          <p>
-            <a href={`tel:+91${order.address.phone}`}>+91 {order.address.phone}</a>
-          </p>
-        </div>
-      </section>
+      )}
 
-      <section aria-label="History">
-        <h3 className="mb-1.5 font-serif text-base text-cocoa-900">History</h3>
-        <ol className="flex flex-col gap-1.5 border-l border-sand-400 pl-3">
-          {[...order.history].reverse().map((h, i) => (
-            <li key={`${h.at}-${i}`}>
-              <span className="font-medium text-cocoa-900">{STATUS_LABELS[h.status]}</span>
-              <span className="text-ink-500">
-                {" "}
-                · {formatDateTime(h.at)} · {h.source}
-                {h.note ? ` · ${h.note}` : ""}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </section>
+      <div className="grid gap-4 px-5 lg:grid-cols-[1.4fr_1fr]">
+        <SectionCard title="Items" icon={<Package className="h-4 w-4" />}>
+          <ul className="divide-y divide-sand-400 overflow-hidden rounded-md border border-sand-400">
+            {order.items.map((i) => (
+              <li key={i.sku} className="flex items-center gap-3 bg-cream-50/40 px-3 py-2.5">
+                {i.image?.url ? (
+                  <img src={i.image.url} alt={i.image.alt || i.name} loading="lazy" className="h-14 w-14 shrink-0 rounded-md border border-sand-400 bg-cream-100 object-cover" />
+                ) : (
+                  <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-md border border-sand-400 bg-cream-100 text-[10px] text-ink-500" aria-hidden="true">
+                    No image
+                  </span>
+                )}
+                <span className="min-w-0 flex-1">
+                  <a href={`/solutions/${i.slug}`} target="_blank" rel="noopener noreferrer" className="font-medium text-cocoa-900 hover:text-gold-700">
+                    {i.name}
+                  </a>
+                  {i.variantLabel && <span className="text-ink-500"> · {i.variantLabel}</span>}
+                  <span className="block font-mono text-xs text-ink-500">
+                    {i.sku} · {formatPaise(i.price)} × {i.qty}
+                  </span>
+                </span>
+                <span className="tabular-nums text-cocoa-900">{formatPaise(i.lineTotal)}</span>
+              </li>
+            ))}
+          </ul>
+          <dl className="ml-auto grid w-full max-w-[280px] grid-cols-2 gap-y-1 text-right">
+            <dt className="text-ink-500">Subtotal</dt>
+            <dd className="tabular-nums">{formatPaise(a.subtotal)}</dd>
+            {a.discount > 0 && (
+              <>
+                <dt className="text-ink-500">Discount {order.coupon?.code}</dt>
+                <dd className="tabular-nums text-gold-700">− {formatPaise(a.discount)}</dd>
+              </>
+            )}
+            <dt className="text-ink-500">Shipping</dt>
+            <dd className="tabular-nums">{a.shipping ? formatPaise(a.shipping) : "Free"}</dd>
+            {a.codFee > 0 && (
+              <>
+                <dt className="text-ink-500">COD fee</dt>
+                <dd className="tabular-nums">{formatPaise(a.codFee)}</dd>
+              </>
+            )}
+            <dt className="mt-1 border-t border-sand-400 pt-1 font-semibold text-cocoa-900">Total</dt>
+            <dd className="mt-1 border-t border-sand-400 pt-1 font-semibold tabular-nums text-cocoa-900">{formatPaise(a.total)}</dd>
+          </dl>
+        </SectionCard>
+
+        <div className="flex flex-col gap-4">
+          <SectionCard title="Ship to" icon={<MapPin className="h-4 w-4" />}>
+            <div className="text-sm leading-relaxed">
+              <p className="font-medium text-cocoa-900">{order.address.fullName}</p>
+              <p className="text-ink-700">{[order.address.line1, order.address.line2, order.address.landmark].filter(Boolean).join(", ")}</p>
+              <p className="text-ink-700">
+                {order.address.city}, {order.address.state}{" "}
+                <span className="font-mono text-cocoa-900">{order.address.pincode}</span>
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <a href={mapsUrl(order.address)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-sand-400 bg-cream-50 px-3 py-1.5 text-xs font-semibold text-gold-700 hover:border-gold-700">
+                <MapPin className="h-3.5 w-3.5" aria-hidden="true" /> Open in Maps <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              </a>
+            </div>
+          </SectionCard>
+
+          <SectionCard title="Contact" icon={<User2 className="h-4 w-4" />}>
+            <p className="font-medium text-cocoa-900">{order.customerName}</p>
+            <div className="flex flex-wrap gap-2">
+              <CopyChip icon={<Mail className="h-3.5 w-3.5" />} label={order.email} href={`mailto:${order.email}`} />
+              <CopyChip
+                icon={<Phone className="h-3.5 w-3.5" />}
+                label={`+91 ${order.address.phone}`}
+                href={`tel:+91${order.address.phone}`}
+                copy={`+91${order.address.phone}`}
+              />
+            </div>
+          </SectionCard>
+        </div>
+      </div>
+
+      <div className="px-5">
+        <SectionCard title="History" icon={<HistoryIcon className="h-4 w-4" />}>
+          <ol className="relative flex flex-col gap-3 border-l-2 border-sand-400 pl-5">
+            {[...order.history].reverse().map((h, i) => (
+              <li key={`${h.at}-${i}`} className="relative">
+                <span className={cn("absolute -left-[26px] top-1 flex h-3 w-3 rounded-full border-2 bg-white", i === 0 ? "border-gold-600" : "border-sand-400")} aria-hidden="true" />
+                <p className="font-medium text-cocoa-900">{STATUS_LABELS[h.status]}</p>
+                <p className="text-xs text-ink-500">
+                  {formatDateTime(h.at)} · {h.source}
+                  {h.note ? ` · ${h.note}` : ""}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </SectionCard>
+      </div>
     </div>
   );
 }
@@ -644,7 +963,7 @@ export default function Orders() {
       </Panel>
       {data && <Pager page={data.page} pages={data.pages} onPage={(p) => setParam("page", String(p))} />}
 
-      <Dialog open={Boolean(openId)} onClose={() => setOpenId(null)} title={opened ? `Order ${opened.orderNumber}` : "Order"} side="right" className="admin-scope w-full max-w-[640px] overflow-y-auto">
+      <Dialog open={Boolean(openId)} onClose={() => setOpenId(null)} title={opened ? `Order ${opened.orderNumber}` : "Order"} side="right" className="admin-scope w-full max-w-[880px] overflow-y-auto">
         {openId && <OrderPanel key={openId} orderId={openId} onChanged={() => setReloadKey((k) => k + 1)} />}
       </Dialog>
     </AdminPage>

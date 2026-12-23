@@ -99,6 +99,9 @@ const securitySettingsSchema = new mongoose.Schema(
     blockScanners: { type: Boolean, default: true },
     // Push high/critical events to admins as notifications.
     alertAdmins: { type: Boolean, default: true },
+    // Email a 6-digit code to customers on every password sign-in. Staff and admins are always asked.
+    // Seeded once at boot from env CUSTOMER_LOGIN_OTP; admins change it from Admin → Security.
+    customerLoginOtp: { type: Boolean, default: true },
   },
   { timestamps: true }
 );

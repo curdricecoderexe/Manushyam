@@ -7,6 +7,7 @@ const require = createRequire(import.meta.url);
 const { loadEnv } = require("../Config/env.js");
 const { createApp } = require("../app.js");
 const { outbox } = require("../Services/mailer.js");
+const { resetSecurityState } = require("../Services/security.js");
 
 export const ORIGIN = "http://localhost:5173";
 
@@ -42,6 +43,8 @@ export async function clearDb() {
   const { collections } = mongoose.connection;
   await Promise.all(Object.values(collections).map((c) => c.deleteMany({})));
   outbox.length = 0;
+  // Security cache (rules + settings) is per-process, so a cleared DB would still return stale values.
+  resetSecurityState();
 }
 
 export { outbox };

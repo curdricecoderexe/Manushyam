@@ -1,4 +1,6 @@
 const { Order, WebhookEvent } = require("../Models/Order");
+const { DeliverySettings, getDeliverySettings } = require("../Models/Delivery");
+const { PaymentSettings, getPaymentSettings } = require("../Models/PaymentSettings");
 const orders = require("../Services/orders");
 const webhooks = require("../Services/webhooks");
 const { razorpayConfigured, razorpayMode, fetchOrderPayments } = require("../Services/razorpay");
@@ -9,23 +11,70 @@ const { AppError } = require("../Utils/AppError");
 const PAGE_SIZE = 30;
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// Masks an API key for the admin UI. "rzp_live_UFWSIbx6xqAH1e" -> "rzp_live_••••••••••H1e".
+// The prefix (rzp_live_ / rzp_test_) and last 3 chars stay so an admin can confirm which key is live.
+function maskKey(key) {
+  if (!key) return null;
+  const m = key.match(/^(rzp_(?:live|test)_)(.+)$/);
+  if (!m) return "••••••" + key.slice(-3);
+  const [, prefix, body] = m;
+  const tail = body.length > 6 ? body.slice(-3) : "";
+  return `${prefix}${"•".repeat(10)}${tail}`;
+}
+
+// Merges the admin-stored auto-refund toggle with the env default (env wins when the admin has
+// never flipped it). Exported so the cancellation pipeline can consult the same source of truth.
+async function autoRefundEnabled(env = getEnv()) {
+  const settings = await getPaymentSettings();
+  return settings.autoRefundOnCancel ?? env.RAZORPAY_AUTO_REFUND_ON_CANCEL !== false;
+}
+
 // Razorpay set-up and webhook health, for the admin payments page. Never returns secrets.
 async function status(req, res) {
   const env = getEnv();
-  const health = await webhooks.webhookHealth();
+  const [health, autoRefund, delivery] = await Promise.all([
+    webhooks.webhookHealth(),
+    autoRefundEnabled(env),
+    getDeliverySettings(),
+  ]);
   res.json({
     razorpay: {
       configured: razorpayConfigured(env),
       mode: razorpayMode(env),
-      keyId: env.RAZORPAY_KEY_ID ? `${env.RAZORPAY_KEY_ID.slice(0, 13)}…` : null,
+      keyId: maskKey(env.RAZORPAY_KEY_ID),
       accountLocked: Boolean(env.RAZORPAY_ACCOUNT_ID),
-      autoRefundOnCancel: env.RAZORPAY_AUTO_REFUND_ON_CANCEL !== false,
+      autoRefundOnCancel: autoRefund,
       refundSpeed: env.RAZORPAY_REFUND_SPEED || "normal",
       webhookPath: "/api/webhooks/razorpay",
       events: Object.keys(webhooks.RAZORPAY_EVENTS),
     },
+    cod: { enabled: Boolean(delivery.cod?.enabled) },
     webhooks: { ...health, maxAttempts: webhooks.MAX_ATTEMPTS },
   });
+}
+
+// Admin toggles for auto-refund and COD. Either key is optional; only the keys sent are applied.
+async function updateSettings(req, res) {
+  const { autoRefundOnCancel, codEnabled } = req.body;
+  const changes = {};
+  if (typeof autoRefundOnCancel === "boolean") {
+    await PaymentSettings.findByIdAndUpdate(
+      "payments",
+      { $set: { autoRefundOnCancel } },
+      { upsert: true, setDefaultsOnInsert: true }
+    );
+    changes.autoRefundOnCancel = autoRefundOnCancel;
+  }
+  if (typeof codEnabled === "boolean") {
+    await DeliverySettings.findByIdAndUpdate(
+      "delivery",
+      { $set: { "cod.enabled": codEnabled } },
+      { upsert: true, setDefaultsOnInsert: true }
+    );
+    changes.codEnabled = codEnabled;
+  }
+  if (Object.keys(changes).length) audit(req, { action: "payments.settings_update", after: changes });
+  return status(req, res);
 }
 
 async function listWebhooks(req, res) {
@@ -130,4 +179,4 @@ async function claim(req, res) {
   res.json({ order: updated.toAdmin(), result });
 }
 
-module.exports = { claim, status, listWebhooks, getWebhook, replayWebhook, orderPayments, reconcile };
+module.exports = { claim, status, updateSettings, autoRefundEnabled, listWebhooks, getWebhook, replayWebhook, orderPayments, reconcile };
