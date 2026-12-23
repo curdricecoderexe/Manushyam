@@ -69,7 +69,29 @@ async function registerVerify(req, res) {
 
 // --- Login: password → (emailed code) → session ----------------------------------------------
 
+// Staff and admins sign in only at the secret admin URL (ADMIN_LOGIN_KEY); the shopper page refuses them.
+// Without the key (local dev, tests) everyone signs in on the shopper page and the admin endpoint is closed.
+function adminKeyMatches(env, key) {
+  if (!env.ADMIN_LOGIN_KEY || typeof key !== "string") return false;
+  const digest = (v) => crypto.createHash("sha256").update(v).digest();
+  return crypto.timingSafeEqual(digest(key), digest(env.ADMIN_LOGIN_KEY));
+}
+
 async function login(req, res) {
+  return passwordLogin(req, res, "store");
+}
+
+async function adminLogin(req, res) {
+  const { key, ...credentials } = req.body;
+  if (!adminKeyMatches(req.app.locals.env, key)) {
+    recordEvent(req, { type: "auth.admin_key_invalid", severity: "medium", email: credentials.email });
+    throw AppError.notFound(`Route ${req.method} ${req.path} not found`);
+  }
+  req.body = credentials;
+  return passwordLogin(req, res, "admin");
+}
+
+async function passwordLogin(req, res, entry) {
   const { email, password } = req.body;
   const user = await User.findOne({ email }).select("+passwordHash +failedLoginCount +lockUntil");
 
@@ -96,6 +118,15 @@ async function login(req, res) {
 
   if (user.failedLoginCount || user.lockUntil) {
     await User.updateOne({ _id: user._id }, { $set: { failedLoginCount: 0 }, $unset: { lockUntil: 1 } });
+  }
+
+  // Right password, wrong door: answered exactly like a wrong password so neither page reveals team accounts.
+  const isTeam = user.role !== "customer";
+  const wrongDoor = entry === "admin" ? !isTeam : isTeam && Boolean(req.app.locals.env.ADMIN_LOGIN_KEY);
+  if (wrongDoor) {
+    const reason = entry === "admin" ? "customer_on_admin_login" : "team_on_store_login";
+    recordEvent(req, { type: "auth.login_failed", severity: "medium", user: user._id, email, details: { reason } });
+    throw new AppError(401, "INVALID_CREDENTIALS", "Email or password is incorrect.");
   }
 
   const needsOtp = user.role !== "customer" || req.app.locals.env.CUSTOMER_LOGIN_OTP;
@@ -181,4 +212,4 @@ async function resetPassword(req, res) {
   return res.json({ message: "Your password has been reset. Please sign in." });
 }
 
-module.exports = { registerStart, registerVerify, login, loginVerify, resendCode, refresh, logout, forgotPassword, resetPassword, startSession };
+module.exports = { registerStart, registerVerify, login, adminLogin, loginVerify, resendCode, refresh, logout, forgotPassword, resetPassword, startSession };

@@ -3,6 +3,7 @@ const multer = require("multer");
 const users = require("../Controller/adminUserController");
 const system = require("../Controller/adminSystemController");
 const orders = require("../Controller/adminOrderController");
+const integrations = require("../Controller/integrationController");
 const { validate } = require("../Middleware/validate");
 const { requireAuth, requireRole } = require("../Middleware/auth");
 const { limiters } = require("../Middleware/rateLimit");
@@ -59,6 +60,12 @@ function adminSystemRoutes() {
   router.get("/admin/pincode-rules/export", ...admin, orders.exportPincodeRules);
   router.post("/admin/pincode-rules/import", ...admin, write, parseCsvUpload, orders.importPincodeRules);
   router.post("/admin/pincode-rules/bulk", ...admin, write, validate({ body: schemas.pincodeBulk }), orders.bulkPincodeRules);
+  // Shiprocket / India Post settings (saved values override the server environment).
+  router.get("/admin/integrations", ...admin, integrations.get);
+  router.put("/admin/integrations", ...admin, write, validate({ body: schemas.integrationsUpdate }), integrations.update);
+  router.post("/admin/integrations/:provider/test", ...admin, write, validate({ params: schemas.integrationProvider }), integrations.test);
+  router.post("/admin/integrations/webhook-token", ...admin, write, integrations.generateToken);
+
   router.get("/admin/orders-export", ...staff, validate({ query: schemas.ordersExportQuery }), orders.exportOrders);
 
   return router;

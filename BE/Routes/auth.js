@@ -13,6 +13,8 @@ function authRoutes(env) {
   router.post("/register", authLimit, validate({ body: schemas.registerStart }), ctrl.registerStart);
   router.post("/register/verify", otpLimit, validate({ body: schemas.verify }), ctrl.registerVerify);
   router.post("/login", authLimit, validate({ body: schemas.login }), ctrl.login);
+  // The admin sign-in page posts the secret key from its URL; a wrong key gets a plain 404.
+  router.post("/admin/login", authLimit, validate({ body: schemas.adminLogin }), ctrl.adminLogin);
   router.post("/login/verify", otpLimit, validate({ body: schemas.verify }), ctrl.loginVerify);
   router.post("/otp/resend", otpLimit, validate({ body: schemas.resend }), ctrl.resendCode);
   router.post("/password/forgot", authLimit, validate({ body: schemas.forgot }), ctrl.forgotPassword);

@@ -18,6 +18,7 @@ const articleNumber = z
   .max(30)
   .transform((v) => v.replace(/\s+/g, "").toUpperCase())
   .pipe(z.string().regex(/^[A-Z]{2}\d{9}IN$/, "13 characters, e.g. EK123456785IN"));
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM (24-hour)");
 const page = z.coerce.number().int().min(1).max(500).default(1);
 
 const cm = z.number().min(0.5, "At least 0.5 cm").max(300, "At most 300 cm");
@@ -68,6 +69,23 @@ const schemas = {
   idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/, "Send an Idempotency-Key header (16–64 letters, digits, - or _)"),
   orderParam: z.object({ orderNumber }).strict(),
   listQuery: z.object({ page }).strict(),
+  // "I paid but the order isn't confirmed": the Razorpay payment id, or nothing to just check again.
+  claimPayment: z
+    .object({
+      paymentId: z
+        .string()
+        .trim()
+        .regex(/^pay_[A-Za-z0-9]{6,40}$/, "Enter the payment id from Razorpay, e.g. pay_29QQoUBi66xm2f")
+        .optional(),
+    })
+    .strict(),
+  adminClaimPayment: z
+    .object({
+      paymentId: z.string().trim().regex(/^pay_[A-Za-z0-9]{6,40}$/, "Enter the payment id from Razorpay, e.g. pay_29QQoUBi66xm2f"),
+      // Admins only: apply a payment that isn't linked to this order at Razorpay (checked by hand).
+      allowUnlinked: z.boolean().optional(),
+    })
+    .strict(),
   verifyPayment: z
     .object({
       razorpay_order_id: z.string().regex(/^order_[A-Za-z0-9]{6,40}$/),
@@ -85,6 +103,7 @@ const schemas = {
     .object({
       status: z.enum(ORDER_STATUSES).optional(),
       paymentMethod: z.enum(PAYMENT_METHODS).optional(),
+      deliveryMethod: z.enum(DELIVERY_METHODS).optional(),
       q: z.string().trim().max(80).optional(),
       page,
     })
@@ -99,13 +118,16 @@ const schemas = {
           courier: z.string().trim().max(60).optional(),
           awb: z.string().trim().regex(/^[A-Za-z0-9-]{4,40}$/, "Invalid AWB").optional(),
           trackingUrl: z.string().trim().url().max(300).startsWith("https://", "Use an https link").optional(),
+          // Local / instant delivery.
+          riderName: z.string().trim().max(60).optional(),
+          riderPhone: z.string().trim().regex(/^[6-9]\d{9}$/, "Enter a 10-digit mobile number").optional(),
         })
         .strict()
         .optional(),
       // Box to ship in when packing (Admin → Box sizes); empty = the suggested box.
       boxId: objectId.optional(),
       // Who ships it, chosen when packing. "manual" = no automatic booking. Empty = the order's default.
-      partner: z.enum(["shiprocket", "india_post", "manual"]).optional(),
+      partner: z.enum(["shiprocket", "india_post", "local", "manual"]).optional(),
       articleNumber: articleNumber.optional(),
     })
     .strict(),
@@ -159,6 +181,22 @@ const schemas = {
       standard: z.object({ fee: paise.max(500000), eta }).strict().partial().optional(),
       freeShippingThreshold: paise.optional(),
       express: z.object({ enabled: z.boolean(), fee: paise.max(500000), eta }).strict().partial().optional(),
+      instant: z
+        .object({
+          enabled: z.boolean(),
+          fee: paise.max(500000),
+          etaHours: z.object({ min: z.number().int().min(0).max(24), max: z.number().int().min(0).max(24) }).strict().refine((e) => e.max >= e.min, { message: "Max hours must be at least min hours" }),
+          opensAt: hhmm,
+          cutoffAt: hhmm,
+          days: z.array(z.number().int().min(0).max(6)).max(7),
+          codAvailable: z.boolean(),
+          maxOrder: paise,
+          maxWeightGrams: z.number().int().min(0).max(100000),
+        })
+        .strict()
+        .partial()
+        .refine((v) => !v.opensAt || !v.cutoffAt || v.opensAt < v.cutoffAt, { message: "The cut-off must be after the opening time", path: ["cutoffAt"] })
+        .optional(),
       cod: z.object({ enabled: z.boolean(), fee: paise.max(500000), maxOrder: paise }).strict().partial().optional(),
       minOrder: paise.optional(),
       serviceByDefault: z.boolean().optional(),
@@ -174,6 +212,7 @@ const schemas = {
       standardFee: paise.max(500000).optional(),
       eta: eta.optional(),
       expressAvailable: z.boolean().optional(),
+      instantAvailable: z.boolean().optional(),
       note: z.string().trim().max(140).optional(),
       isActive: z.boolean().optional(),
     })

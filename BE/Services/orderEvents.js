@@ -13,7 +13,14 @@ function orderConfirmed(order) {
     body: `Order ${order.orderNumber} · ${rupees(order.amounts.total)}`,
     link: customerLink(order),
   });
-  notifyStaff({ type: "order", title: `New order ${order.orderNumber}`, body: `${rupees(order.amounts.total)} · ${order.paymentMethod === "cod" ? "Cash on Delivery" : "Paid online"} · ${order.address?.city ?? ""}`, link: `/admin/orders?q=${order.orderNumber}` });
+  const instant = order.delivery?.method === "instant";
+  const by = instant && order.delivery.promisedBy ? new Date(order.delivery.promisedBy).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" }) : null;
+  notifyStaff({
+    type: "order",
+    title: instant ? `Instant delivery: ${order.orderNumber}${by ? ` · deliver by ${by}` : ""}` : `New order ${order.orderNumber}`,
+    body: `${rupees(order.amounts.total)} · ${order.paymentMethod === "cod" ? "Cash on Delivery" : "Paid online"} · ${order.address?.city ?? ""}${instant ? ` ${order.address?.pincode ?? ""} · dispatch with a local rider` : ""}`,
+    link: `/admin/orders?q=${order.orderNumber}`,
+  });
 }
 
 function orderShipped(order) {

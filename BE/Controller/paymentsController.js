@@ -119,4 +119,15 @@ async function reconcile(req, res) {
   res.json({ order: (paid ?? (await Order.findById(order._id))).toAdmin(), result: paid ? "paid" : "unpaid" });
 }
 
-module.exports = { status, listWebhooks, getWebhook, replayWebhook, orderPayments, reconcile };
+// Staff paste a Razorpay payment id the system missed (customer's screenshot, bank SMS, dashboard).
+async function claim(req, res) {
+  const order = await loadOrder(req.params.id);
+  const isAdmin = req.user.role === "admin";
+  if (req.body.allowUnlinked && !isAdmin) throw new AppError(403, "FORBIDDEN", "Only admins can apply a payment that isn’t linked to this order.");
+  const before = { status: order.status, paymentId: order.payment?.razorpayPaymentId ?? null };
+  const { order: updated, result } = await orders.claimPayment(order, { paymentId: req.body.paymentId, source: isAdmin ? "admin" : "staff", by: req.user.id, allowUnlinked: Boolean(req.body.allowUnlinked) });
+  audit(req, { action: "order.payment_claim", resourceId: order._id, before, after: { status: updated.status, paymentId: req.body.paymentId, result, ...(req.body.allowUnlinked ? { allowUnlinked: true } : {}) }, summary: `${order.orderNumber}: ${req.body.paymentId} → ${result}` });
+  res.json({ order: updated.toAdmin(), result });
+}
+
+module.exports = { claim, status, listWebhooks, getWebhook, replayWebhook, orderPayments, reconcile };

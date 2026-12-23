@@ -11,7 +11,7 @@ const { reserveCoupon, confirmRedemption, releaseRedemption } = require("./coupo
 const { assertTransition, canTransition, SHIPPING_LINE } = require("./orderState");
 const { razorpayConfigured, createRazorpayOrder, refundPayment, fetchPayment, fetchOrderPayments, capturePayment } = require("./razorpay");
 const { notifyStaff } = require("./notifications");
-const { shiprocketConfigured, createShipment, cancelShipment, mapShipmentStatus, shipmentAlert } = require("./shiprocket");
+const { shiprocketConfigured, createShipment, cancelShipment, mapShipmentStatus, shipmentAlert, courierRates } = require("./shiprocket");
 const indiaPost = require("./indiaPost");
 const { packagingFor } = require("./packaging");
 const { nextInvoiceNumber } = require("./invoice");
@@ -74,6 +74,7 @@ async function prepareCheckout({ userId, addressId, pincode, deliveryMethod = "s
   if (!delivery) codReason = "Add a delivery address to see payment options.";
   else if (!delivery.serviceable) codReason = delivery.message;
   else if (!delivery.codAvailable) codReason = "Cash on Delivery isn’t available for this PIN code.";
+  else if (method?.codAvailable === false) codReason = "Cash on Delivery isn’t available with instant delivery. Choose another delivery option or pay online.";
   else if (payable + shipping + codFee > delivery.cod.maxOrder) codReason = `Cash on Delivery is available on orders up to ${rupees(delivery.cod.maxOrder)}.`;
 
   const appliedCodFee = paymentMethod === "cod" ? codFee : 0;
@@ -113,6 +114,12 @@ async function checkoutResponse(order, { replayed = false } = {}) {
       amount: order.amounts.total,
       currency: "INR",
       prefill: { name: order.address.fullName, email: order.email, contact: order.address.phone },
+      // Payments carry the order number, so a payment id pasted later (or seen in the Razorpay
+      // dashboard) can always be matched to its order.
+      notes: { orderNumber: order.orderNumber },
+      // The payment window closes when the stock hold ends (Razorpay wants whole seconds, at least 60).
+      timeout: order.reservedUntil ? Math.max(60, Math.floor((new Date(order.reservedUntil).getTime() - Date.now()) / 1000)) : undefined,
+      expiresAt: order.reservedUntil ?? null,
     });
   } else if (order.status === "cod_pending_confirmation") {
     Object.assign(next, { type: "cod_otp", challengeId: order.cod?.challengeId ?? null, sentTo: maskEmail(order.email) });
@@ -166,7 +173,7 @@ async function placeOrder({ userId, body, idempotencyKey }) {
     customerName: account.name,
     items: priced.lines.map((l) => ({ product: l.productId, slug: l.slug, sku: l.sku, name: l.name, variantLabel: l.variantLabel, image: l.image ?? undefined, price: l.price, mrp: l.mrp ?? undefined, qty: l.qty, lineTotal: l.lineTotal, weightGrams: l.weightGrams ?? undefined, hsn: l.hsn ?? undefined })),
     address: { fullName: a.fullName, phone: a.phone, line1: a.line1, line2: a.line2, landmark: a.landmark, city: a.city, state: a.state, pincode: a.pincode },
-    delivery: { method: method.id, etaMinDays: method.etaMinDays, etaMaxDays: method.etaMaxDays, courier: delivery.courier ?? undefined },
+    delivery: { method: method.id, etaMinDays: method.etaMinDays, etaMaxDays: method.etaMaxDays, courier: delivery.courier ?? undefined, promisedBy: method.promisedBy ?? undefined },
     amounts: { subtotal: priced.subtotal, discount: priced.discount, shipping: ctx.selection.shipping, codFee: ctx.selection.codFee, total: ctx.selection.total },
     paymentMethod,
     status: paymentMethod === "cod" ? "cod_pending_confirmation" : "payment_pending",
@@ -270,8 +277,8 @@ async function finaliseConfirmation(order, session) {
 
 // Called by the checkout callback (signature verified) and by the payment.captured webhook,
 // in either order and any number of times; only the first call changes anything.
-async function markPaid({ razorpayOrderId, paymentId, method, amount, source }) {
-  const order = await Order.findOne({ "payment.razorpayOrderId": razorpayOrderId });
+async function markPaid({ razorpayOrderId, paymentId, method, amount, source, order: given = null, note }) {
+  const order = given ?? (await Order.findOne({ "payment.razorpayOrderId": razorpayOrderId }));
   if (!order) {
     logger.warn({ razorpayOrderId }, "Payment for an unknown Razorpay order");
     return null;
@@ -295,31 +302,39 @@ async function markPaid({ razorpayOrderId, paymentId, method, amount, source }) 
     const paid = await withTransaction(async (session) => {
       const o = await Order.findOneAndUpdate(
         { _id: order._id, status: "payment_pending" },
-        { $set: { status: "paid", ...paymentFields }, $unset: { reservedUntil: "" }, $push: { history: { status: "paid", at: now, source } } },
+        { $set: { status: "paid", ...paymentFields }, $unset: { reservedUntil: "" }, $push: { history: { status: "paid", at: now, source, ...(note ? { note } : {}) } } },
         { new: true, session }
       );
       if (!o) return null;
       await finaliseConfirmation(o, session);
       return o;
     });
-    if (paid) emails.orderConfirmed(paid);
-    return paid ?? Order.findById(order._id);
+    if (paid) {
+      emails.orderConfirmed(paid);
+      return paid;
+    }
+    // Lost the race to another payment for the same order (two tabs, webhook + callback with
+    // different payments): if a different payment won, this one goes back.
+    const fresh = await Order.findById(order._id);
+    if (fresh?.payment?.capturedAt && fresh.payment.razorpayPaymentId !== paymentId) await refundDuplicatePayment(fresh, { paymentId, amount });
+    else if (fresh?.status === "cancelled" && !fresh.payment?.capturedAt) return reviveLatePayment(fresh, { paymentFields, source, note });
+    return fresh;
   }
 
-  if (order.status === "cancelled") return reviveLatePayment(order, { paymentFields, source });
+  if (order.status === "cancelled") return reviveLatePayment(order, { paymentFields, source, note });
   logger.error({ orderNumber: order.orderNumber, status: order.status }, "Payment captured for an order in an unexpected state");
   return order;
 }
 
 // The payment arrived after the hold expired (or after the customer closed the window). If the stock
 // is still there the order goes ahead; otherwise the money goes straight back.
-async function reviveLatePayment(order, { paymentFields, source }) {
+async function reviveLatePayment(order, { paymentFields, source, note }) {
   const now = new Date();
   try {
     const revived = await withTransaction(async (session) => {
       const o = await Order.findOneAndUpdate(
         { _id: order._id, status: "cancelled", "payment.capturedAt": { $exists: false } },
-        { $set: { status: "paid", holdsStock: true, ...paymentFields }, $unset: { cancelReason: "", reservedUntil: "" }, $push: { history: { status: "paid", at: now, source, note: "Payment arrived after the order had expired" } } },
+        { $set: { status: "paid", holdsStock: true, ...paymentFields }, $unset: { cancelReason: "", reservedUntil: "" }, $push: { history: { status: "paid", at: now, source, note: note ?? "Payment arrived after the order had expired" } } },
         { new: true, session }
       );
       if (!o) return null;
@@ -327,8 +342,15 @@ async function reviveLatePayment(order, { paymentFields, source }) {
       await finaliseConfirmation(o, session);
       return o;
     });
-    if (revived) emails.orderConfirmed(revived);
-    return revived ?? Order.findById(order._id);
+    if (revived) {
+      emails.orderConfirmed(revived);
+      return revived;
+    }
+    const fresh = await Order.findById(order._id);
+    if (fresh?.payment?.capturedAt && fresh.payment.razorpayPaymentId !== paymentFields["payment.razorpayPaymentId"]) {
+      await refundDuplicatePayment(fresh, { paymentId: paymentFields["payment.razorpayPaymentId"], amount: fresh.amounts.total });
+    }
+    return fresh;
   } catch (err) {
     if (err.code !== "OUT_OF_STOCK") throw err;
   }
@@ -364,11 +386,11 @@ async function refundDuplicatePayment(order, { paymentId, amount }) {
 
 // Brings a Razorpay payment entity (from a webhook, the checkout callback or reconciliation) to
 // "captured" and applies it. Authorised-only payments are captured here when they match the order.
-async function settleRazorpayPayment(payment, { source }) {
+async function settleRazorpayPayment(payment, { source, order: given = null, note } = {}) {
   if (!payment?.id || !payment.order_id) return null;
   let p = payment;
   if (p.status === "authorized") {
-    const order = await Order.findOne({ "payment.razorpayOrderId": p.order_id });
+    const order = given ?? (await Order.findOne({ "payment.razorpayOrderId": p.order_id }));
     if (!order) {
       logger.warn({ razorpayOrderId: p.order_id, paymentId: p.id }, "Authorised payment for an unknown Razorpay order — not capturing");
       return null;
@@ -389,7 +411,75 @@ async function settleRazorpayPayment(payment, { source }) {
     }
   }
   if (p.status !== "captured") return null;
-  return markPaid({ razorpayOrderId: p.order_id, paymentId: p.id, method: p.method, amount: p.amount, source });
+  return markPaid({ razorpayOrderId: p.order_id, paymentId: p.id, method: p.method, amount: p.amount, source, order: given, note });
+}
+
+const PAYMENT_ID_RE = /^pay_[A-Za-z0-9]{6,40}$/;
+const CLAIMABLE = ["payment_pending", "cancelled"];
+
+// "I paid but my order isn't confirmed": the customer (or staff) pastes the Razorpay payment id. It is
+// only applied after Razorpay itself confirms that the payment exists, is for this order (its Razorpay
+// order, or — staff only — a payment link / manual payment noting this order number), is for the full
+// amount and isn't already used by another order. Without an id, Razorpay is simply asked again.
+async function claimPayment(order, { paymentId, source = "customer", by, allowUnlinked = false } = {}) {
+  if (order.paymentMethod !== "razorpay") throw new AppError(409, "NOT_PREPAID", "This order is paid by Cash on Delivery.");
+  if (order.payment?.capturedAt && (!paymentId || order.payment.razorpayPaymentId === paymentId)) return { order, result: "already_paid" };
+  if (!razorpayConfigured()) throw new AppError(503, "PAYMENTS_UNAVAILABLE", "Online payments aren’t available right now. Please contact us with your payment id.");
+
+  if (!paymentId) {
+    if (!CLAIMABLE.includes(order.status)) return { order, result: "unpaid" };
+    const paid = await reconcilePayment(order, { source });
+    return paid ? { order: paid, result: "paid" } : { order: (await Order.findById(order._id)) ?? order, result: "unpaid" };
+  }
+  if (!PAYMENT_ID_RE.test(paymentId)) throw AppError.badRequest("Enter the payment id from Razorpay, e.g. pay_29QQoUBi66xm2f.", [{ path: "paymentId", message: "Check the payment id" }]);
+  if (!order.payment?.capturedAt && !CLAIMABLE.includes(order.status)) throw new AppError(409, "CANNOT_CLAIM", "This order can’t take a payment now. Please contact us.");
+
+  const elsewhere = await Order.findOne({ _id: { $ne: order._id }, $or: [{ "payment.razorpayPaymentId": paymentId }, { "payment.duplicateRefunds.paymentId": paymentId }] }, { orderNumber: 1 }).lean();
+  if (elsewhere) throw new AppError(409, "PAYMENT_ALREADY_USED", source === "customer" ? "That payment is already linked to another order." : `That payment is already linked to order ${elsewhere.orderNumber}.`, [{ path: "paymentId", message: "Already used" }]);
+
+  let payment;
+  try {
+    payment = await fetchPayment(paymentId);
+  } catch (err) {
+    if (err.providerStatus === 400 || err.providerStatus === 404) throw new AppError(404, "PAYMENT_NOT_FOUND", "Razorpay has no payment with that id. Check it in your payment app or bank SMS (it starts with pay_).", [{ path: "paymentId", message: "Not found" }]);
+    throw err;
+  }
+  const ownOrder = payment.order_id && payment.order_id === order.payment?.razorpayOrderId;
+  const notedOrder = String(payment.notes?.orderNumber ?? "").toUpperCase() === order.orderNumber;
+  // Staff may apply a payment-link payment that notes this order number; admins may apply any payment
+  // after checking it themselves (allowUnlinked). Customers only ever a payment for this order.
+  if (!ownOrder && !(source !== "customer" && (notedOrder || allowUnlinked))) {
+    throw new AppError(409, "PAYMENT_OTHER_ORDER", "That payment was made for a different order.", [{ path: "paymentId", message: "Different order" }]);
+  }
+  if (payment.currency && payment.currency !== "INR") throw new AppError(409, "PAYMENT_MISMATCH", "That payment isn’t in rupees.");
+  if (payment.amount !== order.amounts.total) {
+    throw new AppError(409, "PAYMENT_MISMATCH", `That payment is for ${rupees(payment.amount)}, but the order total is ${rupees(order.amounts.total)}. Please contact us.`, [{ path: "paymentId", message: "Amount differs" }]);
+  }
+  if (payment.status === "failed") throw new AppError(409, "PAYMENT_FAILED", "Razorpay shows that payment as failed, so no money was taken. If your bank debited you, it reverses automatically in 5–7 working days.", [{ path: "paymentId", message: "Payment failed" }]);
+  if (payment.status === "refunded") throw new AppError(409, "PAYMENT_REFUNDED", "That payment has already been refunded.", [{ path: "paymentId", message: "Refunded" }]);
+  if (!["authorized", "captured"].includes(payment.status)) throw new AppError(409, "PAYMENT_NOT_COMPLETE", "That payment isn’t complete yet. Wait a few minutes and try again.", [{ path: "paymentId", message: "Not complete" }]);
+
+  const who = source === "customer" ? "the customer" : source;
+  const note = `Payment ${paymentId} applied by ${who} (payment id entered by hand)`;
+  // A payment-link payment has its own Razorpay order: it is settled against this order directly.
+  const entity = payment.order_id ? payment : { ...payment, order_id: order.payment?.razorpayOrderId ?? `manual_${order.orderNumber}` };
+  const settled = await settleRazorpayPayment(entity, { source: source === "customer" ? "customer" : source, order, note });
+  const after = (settled?._id ? await Order.findById(settled._id) : null) ?? (await Order.findById(order._id));
+  if (after?.payment?.razorpayPaymentId === paymentId && after.payment.capturedAt) {
+    logger.info({ orderNumber: order.orderNumber, paymentId, source, by: by ? String(by) : undefined }, "Payment applied from a pasted payment id");
+    return { order: after, result: "paid" };
+  }
+  if (after?.payment?.duplicateRefunds?.some((d) => d.paymentId === paymentId)) return { order: after, result: "duplicate_refunded" };
+  if (after?.refund?.status && after.refund.status !== "none" && after.status === "cancelled") return { order: after, result: "refunding" };
+  return { order: after ?? order, result: "unpaid" };
+}
+
+// "Pay now" for an order still waiting for payment (window closed, tab lost): the same Razorpay order
+// is reopened while the stock hold lasts.
+async function resumePayment(order) {
+  if (order.status !== "payment_pending") throw new AppError(409, "NOT_AWAITING_PAYMENT", "This order isn’t waiting for a payment.");
+  if (!order.reservedUntil || order.reservedUntil <= new Date()) throw new AppError(409, "ORDER_EXPIRED", "This order expired. Please place it again from your cart.");
+  return checkoutResponse(order);
 }
 
 // Asks Razorpay whether an unpaid order was actually paid (missed / delayed webhook). Returns the
@@ -549,6 +639,22 @@ async function expireReservations(now = new Date()) {
   return count;
 }
 
+// Cron: an instant order that hasn't left yet when its promised time is near gets one reminder to staff.
+const INSTANT_OPEN = ["paid", "cod_confirmed", "processing", "packed"];
+async function remindInstantOrders(now = new Date(), { leadMs = 45 * 60 * 1000 } = {}) {
+  const due = await Order.find({ "delivery.method": "instant", status: { $in: INSTANT_OPEN }, "delivery.promisedBy": { $lte: new Date(now.getTime() + leadMs) }, "delivery.reminderSentAt": { $exists: false } }).limit(100);
+  let sent = 0;
+  for (const order of due) {
+    const claimed = await Order.updateOne({ _id: order._id, "delivery.reminderSentAt": { $exists: false } }, { $set: { "delivery.reminderSentAt": now } });
+    if (!claimed.modifiedCount) continue;
+    const late = order.delivery.promisedBy <= now;
+    const by = order.delivery.promisedBy.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
+    notifyStaff({ type: "order", title: `${late ? "Late" : "Due soon"}: instant order ${order.orderNumber}`, body: `Promised by ${by} · ${order.address?.city ?? ""} ${order.address?.pincode ?? ""} · still ${order.status.replace(/_/g, " ")}.`, link: `/admin/orders?q=${order.orderNumber}` });
+    sent += 1;
+  }
+  return sent;
+}
+
 // --- Fulfilment (staff/admin and courier updates) --------------------------------------------
 
 async function advanceOrder(order, to, { source, by, note, shipment, boxId, partner, articleNumber }) {
@@ -563,24 +669,40 @@ async function advanceOrder(order, to, { source, by, note, shipment, boxId, part
 
   const set = { status: to };
   if (to === "delivered") set.deliveredAt = new Date();
-  if (to === "shipped" && shipment) {
-    for (const [k, v] of Object.entries(shipment)) if (v) set[`shipment.${k}`] = v;
+  // Instant orders go with a local rider unless staff pick a courier; so do orders packed as "local".
+  const local = isLocalDelivery(order, partner);
+  if (to === "packed" && local) set["shipment.partner"] = "local";
+  if (["shipped", "out_for_delivery"].includes(to) && shipment) {
+    const { riderName, riderPhone, ...rest } = shipment;
+    for (const [k, v] of Object.entries(rest)) if (v) set[`shipment.${k}`] = v;
+    if (riderName) set["shipment.rider.name"] = riderName;
+    if (riderPhone) set["shipment.rider.phone"] = riderPhone;
+    if ((riderName || riderPhone) && !order.shipment?.partner) set["shipment.partner"] = "local";
+    if ((riderName || riderPhone) && !rest.courier && !order.shipment?.courier) set["shipment.courier"] = "ManushyaM rider";
   }
   const updated = await Order.findOneAndUpdate({ _id: order._id, status: order.status }, { $set: set, $push: { history: { status: to, at: new Date(), source, by, note } } }, { new: true });
   if (!updated) throw new AppError(409, "ORDER_CHANGED", "This order was just updated. Please refresh and try again.");
 
   if (viaIndiaPost) return bookIndiaPost(updated, { boxId, articleNumber, by });
-  if (to === "packed" && partner !== "manual" && shiprocketConfigured()) return bookShipment(updated, { boxId });
+  if (to === "packed" && partner !== "manual" && !local && shiprocketConfigured()) return bookShipment(updated, { boxId });
   if (to === "shipped") emails.orderShipped(updated);
   if (to === "out_for_delivery") emails.orderOutForDelivery(updated);
   if (to === "delivered") emails.orderDelivered(updated);
   return updated;
 }
 
+// Instant (same-day) orders are handed to a local rider, not a courier, unless staff choose one.
+function isLocalDelivery(order, partner) {
+  if (partner) return partner === "local";
+  if (order.shipment?.partner === "local") return true;
+  return order.delivery?.method === "instant" && !order.shipment?.awb && !order.shipment?.shipmentId;
+}
+
 // Already booked there, chosen by staff, or quoted at checkout because no other courier serves the PIN code.
 function shipsWithIndiaPost(order, partner) {
   if (partner) return partner === "india_post";
   if (indiaPost.isActive(order.shipment)) return true;
+  if (order.delivery?.method === "instant") return false;
   return indiaPost.indiaPostEnabled() && order.delivery?.courier === indiaPost.COURIER && !order.shipment?.awb && !order.shipment?.shipmentId;
 }
 
@@ -641,13 +763,34 @@ async function bookShipment(order, { boxId } = {}) {
   try {
     // Once Shiprocket has the order, its box is fixed; a retry keeps it.
     const packaging = order.shipment?.shipmentId ? null : await packagingFor(order.items, { boxId });
-    await createShipment(order, { packaging, save });
+    const courierId = order.shipment?.awb ? undefined : await expressCourierFor(order, packaging);
+    await createShipment(order, { packaging, save, courierId });
     await Order.updateOne({ _id: order._id }, { $set: { "shipment.error": null } });
   } catch (err) {
     logger.error({ err: err.message, orderNumber: order.orderNumber }, "Shiprocket booking failed");
     await Order.updateOne({ _id: order._id }, { $set: { "shipment.error": err.expose ? String(err.message).slice(0, 300) : "Shipment booking failed" } });
   }
   return Order.findById(order._id);
+}
+
+// The customer paid for Express: book the configured express courier, else the fastest air courier
+// Shiprocket offers for this parcel (cheapest among equally fast). Standard orders keep the default.
+async function expressCourierFor(order, packaging) {
+  if (order.delivery?.method !== "express") return undefined;
+  const env = getEnv();
+  if (env.SHIPROCKET_EXPRESS_COURIER_ID) return env.SHIPROCKET_EXPRESS_COURIER_ID;
+  try {
+    const p = packaging ?? (await packagingFor(order.items, {}));
+    const rates = await courierRates({ pincode: order.address.pincode, weightGrams: p.weightGrams, cod: order.paymentMethod === "cod", declaredValuePaise: order.amounts.total, box: p.box });
+    const usable = rates.filter((c) => c.etaDays && (order.paymentMethod !== "cod" || c.cod));
+    const air = usable.filter((c) => !c.surface);
+    const pool = air.length ? air : usable;
+    pool.sort((a, b) => a.etaDays - b.etaDays || a.rate - b.rate);
+    return pool[0]?.id;
+  } catch (err) {
+    logger.warn({ err: err.message, orderNumber: order.orderNumber }, "Couldn't pick an express courier — using the default");
+    return undefined;
+  }
 }
 
 // Cancelling a packed order: the Shiprocket order (and AWB) is cancelled too, so the courier
@@ -780,11 +923,14 @@ module.exports = {
   markPaid,
   settleRazorpayPayment,
   reconcilePayment,
+  claimPayment,
+  resumePayment,
   confirmCheckoutPayment,
   recordPaymentFailure,
   recordDispute,
   cancelOrder,
   expireReservations,
+  remindInstantOrders,
   advanceOrder,
   bookShipment,
   bookIndiaPost,

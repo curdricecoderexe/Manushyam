@@ -61,7 +61,7 @@ async function login() {
   }
   if (!res.ok || !data?.token) {
     logger.error({ status: res.status }, "Shiprocket login failed");
-    throw new AppError(502, "SHIPPING_PROVIDER_ERROR", "The shipping service rejected our credentials. Check SHIPROCKET_EMAIL / SHIPROCKET_PASSWORD (use an API user).");
+    throw new AppError(502, "SHIPPING_PROVIDER_ERROR", "The shipping service rejected our credentials. Check the API user email and password in Admin → Settings → Shipping integrations.");
   }
   const expiresAt = new Date(Date.now() + TOKEN_TTL_MS);
   token = { value: data.token, expiresAt: expiresAt.getTime() };

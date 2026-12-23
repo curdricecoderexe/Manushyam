@@ -87,6 +87,17 @@ const schemas = {
       page,
     })
     .strict(),
+  // Admin → Settings → Integrations: { values: { SHIPROCKET_EMAIL: "…", INDIAPOST_ENABLED: true, … } }.
+  // Each value is checked against the env schema in Services/integrations.js.
+  integrationsUpdate: z
+    .object({
+      values: z.record(
+        z.string().regex(/^(SHIPROCKET|INDIAPOST)_[A-Z_]{2,40}$/, "Unknown setting"),
+        z.union([z.string().max(500), z.boolean(), z.null()])
+      ),
+    })
+    .strict(),
+  integrationProvider: z.object({ provider: z.enum(["shiprocket", "india-post"]) }).strict(),
 };
 
 module.exports = { schemas };

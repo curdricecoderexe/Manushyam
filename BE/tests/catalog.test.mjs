@@ -6,7 +6,7 @@ import { buildApp, startDb, stopDb, clearDb } from "./helpers.mjs";
 const require = createRequire(import.meta.url);
 const { Product } = require("../Models/Product.js");
 const { HeroSlide, Faq, Page } = require("../Models/Content.js");
-const { seedCatalog } = require("../Services/seed.js");
+const { seedCatalog, addMissingFaqs } = require("../Services/seed.js");
 const { editDistance, tokenScore, tokenize } = require("../Services/search.js");
 
 const app = buildApp();
@@ -182,7 +182,7 @@ describe("storefront content", () => {
   it("lists published FAQs by topic", async () => {
     await Faq.create({ question: "Draft question?", answer: "Not yet", topic: "orders", isPublished: false });
     const res = await request(app).get("/api/faqs");
-    expect(res.body.faqs).toHaveLength(16);
+    expect(res.body.faqs).toHaveLength(50);
     expect(res.body.faqs.map((f) => f.question)).not.toContain("Draft question?");
     expect(res.body.faqs[0]).toEqual({ id: expect.any(String), question: "Why do I get a code when I sign in?", answer: expect.any(String), topic: "account" });
   });
@@ -202,6 +202,13 @@ describe("seeding", () => {
     await Product.updateOne({ slug: "men-anti-hairfall-therapy" }, { $set: { name: "Edited name" } });
     const again = await seedCatalog();
     expect(again).toEqual({ products: 0, heroSlides: 0, faqs: 0, pages: 0, blogCategories: 0, blogPosts: 0 });
+    expect(await addMissingFaqs()).toEqual([]);
+    const { Faq } = require("../Models/Content");
+    await Faq.updateOne({ question: "Is shipping free?" }, { $set: { answer: "Edited by the team" } });
+    const removed = await Faq.findOneAndDelete({ question: "When will my order ship?" });
+    expect(await addMissingFaqs()).toEqual(["When will my order ship?"]);
+    expect((await Faq.findOne({ question: "Is shipping free?" })).answer).toBe("Edited by the team");
+    expect(await Faq.countDocuments({ question: removed.question })).toBe(1);
     expect(await Product.countDocuments()).toBe(4);
     expect((await Product.findOne({ slug: "men-anti-hairfall-therapy" })).name).toBe("Edited name");
   });

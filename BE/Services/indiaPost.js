@@ -49,7 +49,7 @@ async function nextArticleNumber() {
 // Everything that can be wrong with a booking, checked before the order is touched.
 async function assertBookable(order, articleNumber) {
   const env = getEnv();
-  if (!indiaPostEnabled(env)) throw new AppError(503, "SHIPPING_UNAVAILABLE", "India Post isn’t enabled. Set INDIAPOST_ENABLED=true in the API settings.");
+  if (!indiaPostEnabled(env)) throw new AppError(503, "SHIPPING_UNAVAILABLE", "India Post isn’t enabled. Turn it on in Admin → Settings → Shipping integrations.");
   const s = order.shipment ?? {};
   if (!s.cancelledAt && (s.shipmentId || (s.awb && !isIndiaPost(s)))) throw new AppError(409, "OTHER_COURIER", "Another courier is already booked for this order. Cancel that booking first.");
   if (isActive(s)) return;

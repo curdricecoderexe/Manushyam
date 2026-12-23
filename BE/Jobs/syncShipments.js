@@ -42,7 +42,7 @@ async function syncShiprocket(now) {
   const open = await Order.find({
     status: { $in: ["packed", "shipped", "out_for_delivery"] },
     "shipment.awb": { $exists: true, $ne: null },
-    "shipment.partner": { $ne: "india_post" },
+    "shipment.partner": { $nin: ["india_post", "local"] },
     "shipment.cancelledAt": { $exists: false },
     $or: [{ "shipment.lastSyncedAt": { $exists: false } }, { "shipment.lastSyncedAt": { $lte: new Date(now.getTime() - STALE_MS) } }],
   }).limit(100);

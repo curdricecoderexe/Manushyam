@@ -18,7 +18,7 @@ const BOOKING_FIELDS = ["partner", "service", "manifestedAt", "shiprocketOrderId
 const AWB_FIELDS = ["awb", "courier", "courierId", "trackingUrl", "labelUrl", "manifestUrl", "pickupScheduledAt", "pickupDate"];
 
 function requireShiprocket() {
-  if (!sr.shiprocketConfigured()) throw new AppError(503, "SHIPPING_UNAVAILABLE", "Shiprocket isn’t configured. Add SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD to the API settings.");
+  if (!sr.shiprocketConfigured()) throw new AppError(503, "SHIPPING_UNAVAILABLE", "Shiprocket isn’t configured. Add the API user in Admin → Settings → Shipping integrations.");
 }
 
 async function loadOrder(id) {

@@ -7,6 +7,7 @@ const { createApp } = require("./app");
 const { attachSocketServer } = require("./Sockets");
 const { logger } = require("./Utils/logger");
 const { razorpayConfigured, razorpayMode } = require("./Services/razorpay");
+const { loadIntegrationOverrides, startIntegrationSync } = require("./Services/integrations");
 
 async function start() {
   const env = loadEnv();
@@ -15,6 +16,9 @@ async function start() {
   await ensureIndexes();
 
   const app = createApp(env);
+  // Shiprocket / India Post settings saved from the admin panel win over the environment.
+  await loadIntegrationOverrides({ force: true }).catch((err) => logger.error({ err: err.message }, "Couldn't load saved integration settings — using the environment"));
+  startIntegrationSync();
   const server = app.listen(env.PORT, () => {
     logger.info({ port: env.PORT, env: env.NODE_ENV, payments: razorpayConfigured(env) ? `razorpay (${razorpayMode(env)})` : "cod only" }, "ManushyaM API listening");
   });

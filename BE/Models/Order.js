@@ -15,12 +15,13 @@ const ORDER_STATUSES = [
   "refunded",
 ];
 const PAYMENT_METHODS = ["razorpay", "cod"];
-const DELIVERY_METHODS = ["standard", "express"];
+const DELIVERY_METHODS = ["standard", "express", "instant"];
 // Razorpay dispute states (payment.dispute.* webhooks).
 const DISPUTE_STATUSES = ["open", "under_review", "action_required", "won", "lost", "closed"];
 const HISTORY_SOURCES = ["customer", "staff", "admin", "system", "razorpay", "shiprocket", "india_post"];
 // Who carries the parcel. Empty = Shiprocket, or a courier entered by hand.
-const SHIPPING_PARTNERS = ["shiprocket", "india_post"];
+// "local" = our own rider or a hyperlocal partner (instant delivery), entered by staff.
+const SHIPPING_PARTNERS = ["shiprocket", "india_post", "local"];
 
 // Customers can cancel up to (not including) packing.
 const CUSTOMER_CANCELLABLE = ["payment_pending", "cod_pending_confirmation", "paid", "cod_confirmed", "processing"];
@@ -74,6 +75,9 @@ const orderSchema = new mongoose.Schema(
       etaMinDays: Number,
       etaMaxDays: Number,
       courier: String,
+      // Instant delivery: the latest time promised to the customer, and when staff were last reminded.
+      promisedBy: Date,
+      reminderSentAt: Date,
     },
     amounts: {
       _id: false,
@@ -174,6 +178,8 @@ const orderSchema = new mongoose.Schema(
       lastStatus: String,
       alert: { _id: false, kind: String, title: String, at: Date },
       cancelledAt: Date,
+      // Local / instant delivery: who is bringing it (shown to the customer so they can call).
+      rider: { _id: false, name: String, phone: String },
       events: { type: [{ _id: false, at: Date, status: String, location: String, activity: String }], default: [] },
       lastSyncedAt: Date,
       // Sent to Shiprocket ahead of packing ("push"), before any courier is assigned.
@@ -217,8 +223,8 @@ function publicItem(i) {
 }
 
 function publicShipment(s) {
-  if (!s?.awb && !s?.trackingUrl && !s?.events?.length) return null;
-  return { awb: s.awb ?? null, courier: s.courier ?? null, trackingUrl: s.trackingUrl ?? null, events: (s.events || []).map((e) => ({ at: e.at, status: e.status, location: e.location, activity: e.activity })) };
+  if (!s?.awb && !s?.trackingUrl && !s?.events?.length && !s?.rider?.name && !s?.rider?.phone) return null;
+  return { awb: s.awb ?? null, courier: s.courier ?? null, trackingUrl: s.trackingUrl ?? null, rider: s.rider?.name || s.rider?.phone ? { name: s.rider.name ?? null, phone: s.rider.phone ?? null } : null, events: (s.events || []).map((e) => ({ at: e.at, status: e.status, location: e.location, activity: e.activity })) };
 }
 
 // What the customer sees on their order pages.
@@ -239,6 +245,9 @@ orderSchema.methods.toCustomer = function toCustomer() {
     reservedUntil: ["payment_pending", "cod_pending_confirmation"].includes(this.status) ? this.reservedUntil : null,
     razorpayOrderId: this.status === "payment_pending" ? this.payment?.razorpayOrderId ?? null : null,
     canCancel: CUSTOMER_CANCELLABLE.includes(this.status),
+    // "Paid but not confirmed?" — the customer can paste their Razorpay payment id (30 days).
+    canClaimPayment: this.paymentMethod === "razorpay" && !this.payment?.capturedAt && ["payment_pending", "cancelled"].includes(this.status) && Date.now() - new Date(this.createdAt ?? Date.now()).getTime() < 30 * 24 * 3600 * 1000,
+    canResumePayment: this.status === "payment_pending" && Boolean(this.payment?.razorpayOrderId) && Boolean(this.reservedUntil) && this.reservedUntil > new Date(),
     hasInvoice: Boolean(this.invoiceNumber),
     cancelReason: this.cancelReason ?? null,
     createdAt: this.createdAt,

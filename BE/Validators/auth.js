@@ -22,6 +22,7 @@ const schemas = {
   registerStart: z.object({ name, email, password }).strict(),
   verify: z.object({ challengeId, code }).strict(),
   login: z.object({ email, password: z.string().min(1).max(128) }).strict(),
+  adminLogin: z.object({ key: z.string().min(1).max(200), email, password: z.string().min(1).max(128) }).strict(),
   resend: z.object({ challengeId }).strict(),
   forgot: z.object({ email }).strict(),
   reset: z.object({ email, code, password }).strict(),

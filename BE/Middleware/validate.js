@@ -14,8 +14,6 @@ function validate(schemas) {
       next(err);
     }
   };
-  // Read by Scripts/openapi.js to describe each route's inputs.
-  middleware.schemas = schemas;
   return middleware;
 }
 
