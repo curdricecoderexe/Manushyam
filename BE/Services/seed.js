@@ -55,4 +55,11 @@ async function addMissingFaqs() {
   return missing.map((f) => f.question);
 }
 
-module.exports = { seedCatalog, addMissingFaqs };
+// A new (e.g. live) database gets the launch catalogue on the API's first start, so the store is never empty.
+// Only when there are no products at all: a store that has products is left exactly as the admins made it.
+async function seedIfEmpty() {
+  if (await Product.exists({})) return null;
+  return seedCatalog();
+}
+
+module.exports = { seedCatalog, seedIfEmpty, addMissingFaqs };

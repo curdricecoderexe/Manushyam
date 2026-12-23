@@ -8,12 +8,17 @@ const { attachSocketServer } = require("./Sockets");
 const { logger } = require("./Utils/logger");
 const { razorpayConfigured, razorpayMode } = require("./Services/razorpay");
 const { loadIntegrationOverrides, startIntegrationSync } = require("./Services/integrations");
+const { seedIfEmpty } = require("./Services/seed");
 
 async function start() {
   const env = loadEnv();
   for (const warning of configWarnings(env)) logger.warn(warning);
   await connectDB(env.MONGODB_URI);
   await ensureIndexes();
+  if (env.SEED_ON_EMPTY) {
+    const created = await seedIfEmpty().catch((err) => logger.error({ err: err.message }, "Couldn't load the launch catalogue"));
+    if (created) logger.info({ created }, "Empty store: launch catalogue loaded");
+  }
 
   const app = createApp(env);
   // Shiprocket / India Post settings saved from the admin panel win over the environment.
