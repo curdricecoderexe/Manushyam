@@ -115,6 +115,11 @@ const schema = z
       (v) => (v === "" ? undefined : v),
       z.string().regex(/^[A-Za-z0-9_-]{32,128}$/, "must be 32–128 letters, digits, '-' or '_'").optional()
     ),
+    // On start, load the launch catalogue (Data/catalogSeed.js) into a database that has no products yet.
+    SEED_ON_EMPTY: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((v) => v === "true"),
     // Email OTP is always required for staff/admin; this toggles it for customers.
     CUSTOMER_LOGIN_OTP: z
       .enum(["true", "false"])

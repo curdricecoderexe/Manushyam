@@ -8,7 +8,7 @@ import { startDb, stopDb, clearDb } from "./helpers.mjs";
 const require = createRequire(import.meta.url);
 const { Product } = require("../Models/Product.js");
 const { Faq, Page } = require("../Models/Content.js");
-const { seedCatalog } = require("../Services/seed.js");
+const { seedCatalog, seedIfEmpty } = require("../Services/seed.js");
 const { exportCatalog, render } = require("../Scripts/exportCatalog.js");
 const seed = require("../Data/catalogSeed.js");
 
@@ -50,5 +50,18 @@ describe("catalogue export (npm run catalog:export)", () => {
     expect(reloaded.name).toBe("Edited in admin");
     expect(reloaded.priceFrom).toBe(Math.min(...written.products.find((p) => p.slug === first.slug).variants.map((v) => v.price)));
     expect(await Faq.countDocuments()).toBe(written.faqs.length);
+  });
+});
+
+describe("seed on first start (SEED_ON_EMPTY)", () => {
+  it("loads the launch catalogue into an empty database, and never touches a store that has products", async () => {
+    await clearDb();
+    const created = await seedIfEmpty();
+    expect(created.products).toBe(seed.products.length);
+    expect(await Product.countDocuments()).toBe(seed.products.length);
+
+    await Product.deleteOne({ slug: seed.products[0].slug });
+    expect(await seedIfEmpty()).toBeNull();
+    expect(await Product.countDocuments()).toBe(seed.products.length - 1);
   });
 });
