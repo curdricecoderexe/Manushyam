@@ -6,7 +6,7 @@
   publish = "dist"
 
 [build.environment]
-  NODE_VERSION = "20"
+  NODE_VERSION = "22"
 
 # The sitemap is built by the API from the live catalogue, so new products and articles appear without
 # a redeploy. Served from the storefront's own domain, as search engines expect.

@@ -4,6 +4,7 @@ import { MessageCircle, Phone, Send } from "lucide-react";
 import { useQuery } from "../../lib/query";
 import { answerQuestion } from "../../lib/faqBot";
 import { CONTACT } from "../../data/site";
+import { FAQ_TOPICS } from "../../data/content";
 import { buttonVariants } from "../ui/button-variants";
 import { cn } from "../../lib/cn";
 
@@ -53,6 +54,7 @@ function BotReply({ reply, signedIn, onPick, onLiveChat }) {
     human: "Of course. Reach our team here, 9 am – 7 pm:",
     track: signedIn ? "You can follow every step of your order here:" : "Enter your order number and email to see where your order is:",
     answer: reply.faq?.answer,
+    topic: "Here’s what I can answer. Tap a question:",
     unknown: "I don’t have an answer to that one. Our team can help:",
   }[reply.kind];
   return (
@@ -71,7 +73,7 @@ function BotReply({ reply, signedIn, onPick, onLiveChat }) {
           <SupportLine onLiveChat={onLiveChat} />
         </div>
       )}
-      {reply.related.length > 0 && <p className="mt-2 px-1 text-xs text-ink-500">{reply.kind === "unknown" ? "Or did you mean:" : "Related:"}</p>}
+      {reply.related.length > 0 && reply.kind !== "topic" && <p className="mt-2 px-1 text-xs text-ink-500">{reply.kind === "unknown" ? "Or did you mean:" : "Related:"}</p>}
       <Chips faqs={reply.related} onPick={onPick} label="Related questions" />
     </li>
   );
@@ -90,6 +92,8 @@ export function FaqAssistant({ log, setLog, signedIn, onLiveChat }) {
 
   const add = (question, reply) => setLog((l) => [...l, { question, reply }]);
   const pick = (faq) => add(faq.question, { kind: "answer", faq, related: [] });
+  const topics = FAQ_TOPICS.map(([id, label]) => ({ id, question: label, faqs: faqs.filter((f) => f.topic === id) })).filter((t) => t.faqs.length);
+  const browse = (t) => add(t.question, { kind: "topic", related: t.faqs });
   // One popular question per topic to start with.
   const starters = [...new Map([...faqs].reverse().map((f) => [f.topic, f])).values()].slice(0, STARTERS);
 
@@ -101,6 +105,8 @@ export function FaqAssistant({ log, setLog, signedIn, onLiveChat }) {
           <p className="text-sm text-ink-500">I’m an automated assistant. I answer common questions, and can pass you to our team any time.</p>
           {error && <p className="mt-2 text-sm text-danger-600">I can’t load the answers right now. Please reach our team below.</p>}
           {isLoading ? <p className="mt-2 text-sm text-ink-500">Loading…</p> : <Chips faqs={starters} onPick={pick} label="Common questions" />}
+          {topics.length > 0 && <p className="mt-4 text-sm text-ink-500">Or browse all {faqs.length} questions by topic:</p>}
+          <Chips faqs={topics} onPick={browse} label="Topics" />
         </li>
         {log.map((turn, i) => [
           <li key={`q${i}`} className="max-w-[85%] self-end whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-brown-700 px-3.5 py-2 text-sm text-white">

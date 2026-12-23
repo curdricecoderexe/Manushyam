@@ -7,7 +7,7 @@ import { SectionTitle } from "../../components/ui/ornaments";
 import { OrderTimeline, ShipmentEvents } from "../../components/order/OrderTimeline";
 import { useAuth } from "../../auth/context";
 import { api } from "../../lib/api";
-import { STATUS_LABELS, STATUS_TONES, etaRange, formatDate } from "../../lib/orders";
+import { STATUS_LABELS, STATUS_TONES, deliveryEta, formatDate } from "../../lib/orders";
 import { formatPaise } from "../../lib/cn";
 
 const ORDER_RE = /^MM\d{6}-[A-Z0-9]{5}$/;
@@ -90,7 +90,7 @@ export default function TrackOrder() {
               <div className="flex flex-col gap-3">
                 {order.shipment ? <ShipmentEvents shipment={order.shipment} /> : <p className="text-sm text-ink-500">Courier tracking appears here once your order ships.</p>}
                 {order.status !== "delivered" && order.delivery?.etaMaxDays != null && (
-                  <p className="text-sm">Expected {etaRange(order.delivery.etaMinDays, order.delivery.etaMaxDays, new Date(order.createdAt))}</p>
+                  <p className="text-sm">Expected {deliveryEta(order.delivery, new Date(order.createdAt))}</p>
                 )}
               </div>
             </div>

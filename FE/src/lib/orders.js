@@ -68,6 +68,24 @@ export function formatDateTime(value) {
   return value ? new Date(value).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
 }
 
+const clock = (at) => new Date(at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+
+// The promise for an order or a checkout option: "Today by 3:30 pm" for instant delivery, else a date range.
+export function deliveryEta(delivery, from = new Date()) {
+  if (!delivery) return "";
+  if (delivery.method === "instant" || delivery.id === "instant") {
+    if (delivery.promisedBy) {
+      const by = new Date(delivery.promisedBy);
+      const sameDay = by.toDateString() === new Date().toDateString();
+      return `${sameDay ? "Today" : by.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })} by ${clock(by)}`;
+    }
+    if (delivery.etaLabel) return delivery.etaLabel;
+  }
+  return etaRange(delivery.etaMinDays, delivery.etaMaxDays, from);
+}
+
+export const DELIVERY_LABELS = { standard: "standard", express: "express", instant: "instant" };
+
 // "Thu, 8 Oct – Mon, 12 Oct" from an ETA in days, counted from `from` (default today).
 export function etaRange(minDays, maxDays, from = new Date()) {
   if (minDays === null || minDays === undefined) return "";

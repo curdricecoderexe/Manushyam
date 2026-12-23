@@ -5,13 +5,15 @@ import { Card, Skeleton, StatusPill } from "../../components/ui/primitives";
 import { Button } from "../../components/ui/button";
 import { OrderTimeline, ShipmentEvents } from "../../components/order/OrderTimeline";
 import { CodConfirm } from "../../components/order/CodConfirm";
+import { PaymentClaim } from "../../components/order/PaymentClaim";
 import { ReviewForm } from "../../components/reviews/ReviewForm";
 import { Stars } from "../../components/reviews/Stars";
 import { useToast } from "../../toast/context";
 import { useCart } from "../../cart/context";
 import { api, downloadFile } from "../../lib/api";
 import { openSupportChat } from "../../lib/chat";
-import { STATUS_LABELS, STATUS_TONES, etaRange, formatDate } from "../../lib/orders";
+import { STATUS_LABELS, STATUS_TONES, deliveryEta, formatDate } from "../../lib/orders";
+import { payWithRazorpay, verifyRazorpayPayment } from "../../lib/razorpay";
 import { formatPaise } from "../../lib/cn";
 
 // "Write a review" / "Your review" under each item of a delivered order.
@@ -49,6 +51,52 @@ function ItemReview({ orderNumber, item, review, onSaved }) {
     <button type="button" onClick={() => setEditing(true)} className="mt-1 self-start text-sm font-semibold text-gold-700" aria-label={`Write a review of ${item.name}`}>
       ★ Write a review
     </button>
+  );
+}
+
+// An online order still waiting for payment (window closed, tab lost): pay now, or show that you already paid.
+function AwaitingPayment({ order, onUpdated }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const { reload } = useCart();
+
+  async function payNow() {
+    setBusy(true);
+    setError("");
+    try {
+      const { next } = await api(`/api/orders/${order.orderNumber}/payment/resume`, { method: "POST" });
+      const result = await payWithRazorpay(next, { description: `Order ${order.orderNumber}` });
+      if (result.status === "paid") {
+        const verified = await verifyRazorpayPayment(api, order.orderNumber, result.response);
+        const fresh = verified ?? (await api(`/api/orders/${order.orderNumber}`)).order;
+        onUpdated(fresh);
+        await reload();
+      } else if (result.reason) setError(result.reason);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="flex flex-col gap-3 border-gold-600 p-5">
+      <h3 className="text-xl">Waiting for your payment</h3>
+      {order.canResumePayment && (
+        <>
+          <p className="text-sm">Your items are held{order.reservedUntil ? ` until ${new Date(order.reservedUntil).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}` : ""}. Complete the payment to confirm the order.</p>
+          <Button variant="green" className="self-start" disabled={busy} onClick={payNow}>
+            {busy ? "Opening payment…" : `Pay ${formatPaise(order.amounts.total)} now`}
+          </Button>
+        </>
+      )}
+      {error && (
+        <p role="alert" className="text-sm text-danger-600">
+          {error}
+        </p>
+      )}
+      {order.canClaimPayment && <PaymentClaim orderNumber={order.orderNumber} onUpdated={(o) => onUpdated(o)} />}
+    </Card>
   );
 }
 
@@ -189,12 +237,24 @@ export default function OrderDetail() {
         </Card>
       )}
 
+      {order.status === "payment_pending" && <AwaitingPayment order={order} onUpdated={setOrder} />}
+      {order.status === "cancelled" && order.canClaimPayment && (
+        <PaymentClaim
+          orderNumber={order.orderNumber}
+          intro="Money was deducted but this order shows as cancelled?"
+          onUpdated={async (o, result) => {
+            setOrder(o);
+            if (result === "paid") await reload();
+          }}
+        />
+      )}
+
       <div className="grid gap-5 md:grid-cols-[1fr_1.2fr]">
         <Card className="p-5">
           <h3 className="mb-4 text-xl">Progress</h3>
           <OrderTimeline order={order} />
           {!["delivered", "cancelled", "refunded", "rto"].includes(order.status) && order.delivery?.etaMaxDays != null && (
-            <p className="mt-4 text-sm text-ink-500">Expected {etaRange(order.delivery.etaMinDays, order.delivery.etaMaxDays, new Date(order.createdAt))}</p>
+            <p className="mt-4 text-sm text-ink-500">Expected {deliveryEta(order.delivery, new Date(order.createdAt))}</p>
           )}
         </Card>
         <Card className="flex flex-col gap-4 p-5">
@@ -249,7 +309,7 @@ export default function OrderDetail() {
             </div>
           )}
           <div className="flex justify-between">
-            <dt>Shipping ({order.delivery?.method === "express" ? "express" : "standard"})</dt>
+            <dt>Shipping ({order.delivery?.method ?? "standard"})</dt>
             <dd>{a.shipping ? formatPaise(a.shipping) : "Free"}</dd>
           </div>
           {a.codFee > 0 && (
@@ -277,7 +337,7 @@ export default function OrderDetail() {
         </Card>
         <Card className="flex flex-col gap-3 p-5 text-sm">
           <h3 className="text-xl">Payment & invoice</h3>
-          <p>{order.paymentMethod === "cod" ? "Cash on Delivery" : "Paid online via Razorpay"}</p>
+          <p>{order.paymentMethod === "cod" ? "Cash on Delivery" : order.status === "payment_pending" || order.canClaimPayment ? "Online via Razorpay — not paid" : "Paid online via Razorpay"}</p>
           <div className="flex flex-wrap gap-3">
             {order.hasInvoice && (
               <Button variant="outline" size="sm" onClick={invoice}>

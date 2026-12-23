@@ -274,7 +274,7 @@ function Shell({ open, onClose, onToggle, onProductPage, badge = 0, children }) 
         aria-expanded={open}
         aria-controls="support-chat"
         onClick={onToggle}
-        className={cn("fixed bottom-[100px] right-6 z-40 flex h-[60px] w-[60px] items-center justify-center rounded-full bg-brown-700 text-white shadow-lg transition-transform hover:scale-105", onProductPage && "max-md:bottom-[172px]")}
+        className={cn("fixed bottom-6 right-6 z-40 flex h-[60px] w-[60px] items-center justify-center rounded-full bg-brown-700 text-white shadow-lg transition-transform hover:scale-105", onProductPage && "max-md:bottom-[100px]")}
       >
         {open ? <X className="h-6 w-6" aria-hidden="true" /> : <MessageCircle className="h-7 w-7" strokeWidth={1.6} aria-hidden="true" />}
         {badge > 0 && (
@@ -288,7 +288,7 @@ function Shell({ open, onClose, onToggle, onProductPage, badge = 0, children }) 
           id="support-chat"
           role="dialog"
           aria-label="ManushyaM support chat"
-          className="fixed inset-x-0 bottom-0 z-50 flex h-[85vh] flex-col overflow-hidden rounded-t-xl border border-sand-400 bg-cream-50 shadow-xl sm:inset-x-auto sm:bottom-[176px] sm:right-6 sm:h-[540px] sm:max-h-[calc(100vh-200px)] sm:w-[380px] sm:rounded-xl"
+          className="fixed inset-x-0 bottom-0 z-50 flex h-[85vh] flex-col overflow-hidden rounded-t-xl border border-sand-400 bg-cream-50 shadow-xl sm:inset-x-auto sm:bottom-[100px] sm:right-[68px] sm:h-[540px] sm:max-h-[calc(100vh-124px)] sm:w-[380px] sm:rounded-xl"
           onKeyDown={(e) => e.key === "Escape" && onClose()}
         >
           <header className="flex items-center justify-between bg-brown-700 px-4 py-3 text-white">

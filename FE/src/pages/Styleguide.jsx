@@ -20,7 +20,7 @@ export default function Styleguide() {
     <div className="container-page flex flex-col gap-16 py-12">
       <Seo title="Styleguide" noindex />
       <header className="flex flex-col gap-3">
-        <Eyebrow>getdesign.md · v1</Eyebrow>
+        <Eyebrow>Design system · v1</Eyebrow>
         <h1 className="font-display text-display-lg">ManushyaM Design System</h1>
       </header>
 

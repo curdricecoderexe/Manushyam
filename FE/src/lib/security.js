@@ -8,6 +8,7 @@ export const EVENT_LABEL = {
   "auth.login": "Signed in",
   "auth.login_failed": "Failed sign-in",
   "auth.locked": "Account locked",
+  "auth.admin_key_invalid": "Wrong admin sign-in link",
   "auth.otp_failed": "Wrong verification code",
   "auth.otp_locked": "Verification code locked",
   "auth.password_reset": "Password reset",

@@ -68,6 +68,10 @@ describe("customer chat widget", () => {
     await user.click(await within(panel).findByRole("button", { name: "Is shipping free?" }));
     expect(within(panel).getByText("Yes, on all orders.")).toBeInTheDocument();
 
+    // Every published question can be reached by topic.
+    await user.click(within(panel).getByRole("button", { name: "Payments & COD" }));
+    expect(within(within(panel).getByRole("list", { name: "Related questions" })).getByRole("button", { name: "Is Cash on Delivery available?" })).toBeInTheDocument();
+
     const input = within(panel).getByLabelText("Ask a question");
     await user.type(input, "do you have COD?{Enter}");
     expect(within(panel).getByText("Yes, on serviceable PIN codes.")).toBeInTheDocument();

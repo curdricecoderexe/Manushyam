@@ -191,6 +191,75 @@ describe("checkout", () => {
     expect(screen.getByRole("link", { name: "Try again" })).toHaveAttribute("href", "/checkout");
   });
 
+  it("lets the customer paste a Razorpay payment id on the failure page and confirms the order", async () => {
+    const { state, handlers } = checkoutApi();
+    const fake = installFakeApi({
+      ...handlers,
+      [`POST /api/orders/${N}/payment/claim`]: (body) => {
+        if (body.paymentId !== "pay_REAL123456") return [404, { error: { code: "PAYMENT_NOT_FOUND", message: "Razorpay has no payment with that id." } }];
+        state.order = order({ status: "paid", paymentMethod: "razorpay" });
+        return [200, { order: state.order, result: "paid" }];
+      },
+    });
+    const user = userEvent.setup();
+    const { router } = renderRoute(`/checkout/failed/${N}`);
+    await user.click(await screen.findByRole("button", { name: "I have a payment id" }));
+    const input = screen.getByLabelText("Razorpay payment id");
+    await user.type(input, "12345");
+    await user.click(screen.getByRole("button", { name: "Verify payment" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("starts with pay_");
+    expect(fake.calls.some((c) => c.path.endsWith("/payment/claim"))).toBe(false);
+
+    await user.clear(input);
+    await user.type(input, "pay_WRONG12345");
+    await user.click(screen.getByRole("button", { name: "Verify payment" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Razorpay has no payment with that id.");
+
+    await user.clear(input);
+    await user.type(input, "pay_REAL123456");
+    await user.click(screen.getByRole("button", { name: "Verify payment" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/checkout/success/${N}`));
+    expect(fake.calls.filter((c) => c.path.endsWith("/payment/claim")).at(-1).body).toEqual({ paymentId: "pay_REAL123456" });
+    expect(await screen.findByRole("heading", { name: "Thank you for your order" })).toBeInTheDocument();
+  });
+
+  it("offers instant delivery with its promise, and shows why it isn't available when closed", async () => {
+    const instant = { id: "instant", label: "Instant delivery", fee: 14900, etaMinDays: 0, etaMaxDays: 0, etaHours: { min: 2, max: 4 }, etaLabel: "Today, within 2–4 hours", codAvailable: false };
+    const { handlers } = checkoutApi({
+      "POST /api/checkout/quote": (body) => {
+        const cart = priceItems([{ sku: MEN, qty: 2 }]);
+        const chosen = body.deliveryMethod === "instant" ? instant : null;
+        return [200, { cart, delivery: { ...delivery, methods: [...delivery.methods, instant], unavailableMethods: [] }, selection: { deliveryMethod: chosen ? "instant" : "standard", shipping: chosen ? 14900 : 0, codFee: 0, total: cart.total + (chosen ? 14900 : 0) }, payment: { razorpay: { available: true }, cod: { available: !chosen, fee: 0, reason: chosen ? "Cash on Delivery isn’t available with instant delivery." : null } } }];
+      },
+    });
+    installFakeApi(handlers);
+    const user = userEvent.setup();
+    renderRoute("/checkout");
+    await user.click(await screen.findByRole("button", { name: "Deliver here" }));
+    const radio = await screen.findByRole("radio", { name: /Instant delivery/ });
+    expect(radio.closest("label")).toHaveTextContent("Today, within 2–4 hours");
+    await user.click(radio);
+    await waitFor(() => expect(screen.getByRole("complementary", { name: "Order summary" })).toHaveTextContent("₹149"));
+    await user.click(screen.getByRole("button", { name: "Continue to payment" }));
+    expect(await screen.findByRole("radio", { name: /Cash on Delivery/ })).toBeDisabled();
+  });
+
+  it("shows instant delivery greyed out with the reason outside its hours", async () => {
+    const { handlers } = checkoutApi({
+      "POST /api/checkout/quote": () => {
+        const cart = priceItems([{ sku: MEN, qty: 2 }]);
+        return [200, { cart, delivery: { ...delivery, unavailableMethods: [{ id: "instant", label: "Instant delivery", reason: "Instant delivery runs 9 AM–6 PM, Mon–Sat." }] }, selection: { deliveryMethod: "standard", shipping: 0, codFee: 0, total: cart.total }, payment: { razorpay: { available: true }, cod: { available: true, fee: 0, reason: null } } }];
+      },
+    });
+    installFakeApi(handlers);
+    const user = userEvent.setup();
+    renderRoute("/checkout");
+    await user.click(await screen.findByRole("button", { name: "Deliver here" }));
+    const radio = await screen.findByRole("radio", { name: /Instant delivery/ });
+    expect(radio).toBeDisabled();
+    expect(radio.closest("label")).toHaveTextContent("9 AM–6 PM, Mon–Sat");
+  });
+
   it("re-quotes and explains when the total changed, keeping a fresh key for the retry", async () => {
     const { handlers } = checkoutApi();
     let attempts = 0;

@@ -4,7 +4,7 @@ import { api } from "../../lib/api";
 import { cn } from "../../lib/cn";
 
 // Double opt-in signup: the API emails a confirmation link; nothing is sent until it's clicked.
-// `stacked` puts the button under the input (narrow columns: the footer, sidebars); default joins them (getdesign §6).
+// `stacked` puts the button under the input (narrow columns: the footer, sidebars); default joins them from tablet width up.
 export function NewsletterForm({ source = "other", stacked = false, className }) {
   const id = useId();
   const [email, setEmail] = useState("");
@@ -32,7 +32,7 @@ export function NewsletterForm({ source = "other", stacked = false, className })
       </label>
       {/* Hidden from people and assistive tech; bots fill it in. */}
       <input type="text" name="website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} className="hidden" aria-hidden="true" />
-      <div className={cn(stacked ? "flex flex-col gap-2.5" : "flex h-12")}>
+      <div className={cn(stacked ? "flex flex-col gap-2.5" : "flex flex-col gap-2.5 sm:h-[52px] sm:flex-row sm:gap-0")}>
         <input
           id={`${id}-email`}
           type="email"
@@ -44,10 +44,10 @@ export function NewsletterForm({ source = "other", stacked = false, className })
           aria-describedby={`${id}-status`}
           className={cn(
             "min-w-0 border border-sand-400 bg-white px-4 text-base text-cocoa-900 focus:border-gold-600 focus:outline-none focus:ring-[3px] focus:ring-gold-500/20",
-            stacked ? "h-[52px] w-full rounded-md" : "flex-1 rounded-l-md border-r-0"
+            "h-[52px] w-full rounded-md", !stacked && "sm:w-auto sm:flex-1 sm:rounded-r-none sm:border-r-0"
           )}
         />
-        <Button type="submit" variant="brown" disabled={status.state === "busy"} className={cn(stacked ? "min-h-12 w-full" : "min-h-0 rounded-l-none px-5")}>
+        <Button type="submit" variant="brown" disabled={status.state === "busy"} className={cn("min-h-12 w-full", !stacked && "sm:min-h-0 sm:w-auto sm:rounded-l-none sm:px-7")}>
           {status.state === "busy" ? "Subscribing…" : "Subscribe"}
         </Button>
       </div>

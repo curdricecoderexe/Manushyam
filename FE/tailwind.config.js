@@ -2,7 +2,7 @@ const v = (name) => `rgb(var(--c-${name}) / <alpha-value>)`;
 const shades = (name, steps) => Object.fromEntries(steps.map((n) => [n, v(`${name}-${n}`)]));
 
 /** @type {import('tailwindcss').Config} */
-// Tokens mirror getdesign.md §1–3 and §12. Change colours here, not in components.
+// Design tokens. Change colours here, not in components.
 export default {
   content: ["./index.html", "./src/**/*.{js,jsx}"],
   theme: {

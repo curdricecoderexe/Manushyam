@@ -1,6 +1,6 @@
 import { cva } from "class-variance-authority";
 
-// The 11 button styles from getdesign.md §5.
+// The 11 button styles
 export const buttonVariants = cva(
   "group inline-flex items-center justify-center gap-3 rounded-md text-center transition-all duration-200 ease-brand disabled:pointer-events-none disabled:opacity-45 aria-disabled:pointer-events-none aria-disabled:opacity-45",
   {

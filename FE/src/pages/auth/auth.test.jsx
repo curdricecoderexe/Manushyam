@@ -54,6 +54,47 @@ describe("sign in", () => {
   });
 });
 
+describe("team sign in (/admin-login#key)", () => {
+  const KEY = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7";
+
+  it("posts the key from the URL fragment, then the emailed code, and opens the admin panel", async () => {
+    const fake = installFakeApi({
+      "POST /api/auth/admin/login": () => [200, { otpRequired: true, challengeId: "c-9", email: "ad•••@example.com" }],
+      "POST /api/auth/login/verify": () => [200, { user: admin, accessToken: "t9" }],
+    });
+    const { router } = renderRoute(`/admin-login#${KEY}`);
+    const user = userEvent.setup();
+    expect(await screen.findByRole("heading", { name: "Team sign in" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Email"), "admin@example.com");
+    await user.type(screen.getByLabelText("Password"), "Admin2025");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.type(await screen.findByLabelText("Digit 1"), "123456");
+    await user.click(screen.getByRole("button", { name: "Verify & sign in" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin"));
+    expect(fake.calls.find((c) => c.path === "/api/auth/admin/login").body).toEqual({ key: KEY, email: "admin@example.com", password: "Admin2025" });
+  });
+
+  it("shows a wrong key as a failed sign-in", async () => {
+    installFakeApi({ "POST /api/auth/admin/login": () => [404, { error: { code: "NOT_FOUND", message: "Route POST /api/auth/admin/login not found" } }] });
+    renderRoute(`/admin-login#${KEY}`);
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Email"), "admin@example.com");
+    await user.type(screen.getByLabelText("Password"), "Admin2025");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Email or password is incorrect.");
+  });
+
+  it("is a 404 without a key, and signed-out visitors to /admin get the 404 too", async () => {
+    installFakeApi();
+    const { router } = renderRoute("/admin-login");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/not-found"));
+    expect(await screen.findByRole("heading", { name: "This path has wandered off." })).toBeInTheDocument();
+
+    const again = renderRoute("/admin/orders");
+    await waitFor(() => expect(again.router.state.location.pathname).toBe("/not-found"));
+  });
+});
+
 describe("registration", () => {
   it("requires terms and a valid password, then verifies the code", async () => {
     installFakeApi({

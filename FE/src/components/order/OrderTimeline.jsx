@@ -72,6 +72,12 @@ export function ShipmentEvents({ shipment }) {
         <span>
           {shipment.courier && <strong className="font-medium text-cocoa-900">{shipment.courier}</strong>}
           {shipment.awb && <span className="text-ink-500"> · AWB {shipment.awb}</span>}
+          {shipment.rider?.name && <span className="block text-ink-700">Your rider: {shipment.rider.name}</span>}
+          {shipment.rider?.phone && (
+            <a href={`tel:+91${shipment.rider.phone}`} className="block font-semibold text-gold-700">
+              Call +91 {shipment.rider.phone}
+            </a>
+          )}
         </span>
         {safeHref(shipment.trackingUrl) && (
           <a href={safeHref(shipment.trackingUrl)} target="_blank" rel="noopener noreferrer" className="font-semibold text-gold-700">

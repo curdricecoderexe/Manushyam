@@ -14,7 +14,7 @@ export function ArticleMeta({ post, className }) {
   );
 }
 
-// getdesign §7.10 article card: image 3:2, tag badge, Caslon title, 3-line excerpt, meta, outline Read More.
+// Article card: image 3:2, tag badge, Caslon title, 3-line excerpt, meta, outline Read More.
 export function ArticleCard({ post, headingLevel: H = "h3" }) {
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-lg border border-sand-400 bg-cream-50 transition hover:-translate-y-0.5 hover:border-gold-600 hover:shadow-md">

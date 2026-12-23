@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import { Link } from "react-router";
 import { cn } from "../../lib/cn";
 
-// Home › Solutions › Product (getdesign.md §8.4). The last item is the current page.
+// Home › Solutions › Product. The last item is the current page.
 export function Breadcrumbs({ items, className }) {
   return (
     <nav aria-label="Breadcrumb" className={cn("text-sm text-ink-500", className)}>

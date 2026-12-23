@@ -24,7 +24,8 @@ const NEXT = {
   paid: ["processing", "packed"],
   cod_confirmed: ["processing", "packed"],
   processing: ["packed"],
-  packed: ["shipped", "rto"],
+  // Local riders (instant delivery) can go straight out for delivery; shown only for those orders.
+  packed: ["shipped", "out_for_delivery", "rto"],
   shipped: ["out_for_delivery", "delivered", "rto"],
   out_for_delivery: ["delivered", "rto"],
 };
@@ -53,6 +54,42 @@ function ShipForm({ onSubmit, busy }) {
         Confirm shipped
       </Button>
     </form>
+  );
+}
+
+// Local / instant delivery: who is taking it (the customer sees the name and number).
+function RiderForm({ onSubmit, busy, label }) {
+  const [v, setV] = useState({ riderName: "", riderPhone: "", courier: "", trackingUrl: "" });
+  const bind = (k) => ({ value: v[k], onChange: (e) => setV((s) => ({ ...s, [k]: e.target.value })) });
+  return (
+    <form
+      className="grid gap-3 rounded-md border border-sand-400 bg-cream-50 p-3 sm:grid-cols-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit(Object.fromEntries(Object.entries(v).filter(([, val]) => val.trim())));
+      }}
+    >
+      <Field label="Rider name" {...bind("riderName")} maxLength={60} />
+      <Field label="Rider mobile" inputMode="numeric" pattern="[6-9][0-9]{9}" title="10-digit mobile number" {...bind("riderPhone")} />
+      <Field label="Partner (optional)" placeholder="e.g. Porter, Borzo" {...bind("courier")} maxLength={60} />
+      <Field label="Live tracking link (optional)" type="url" {...bind("trackingUrl")} />
+      <Button type="submit" size="sm" variant="brown" disabled={busy} className="sm:col-span-2">
+        {label}
+      </Button>
+    </form>
+  );
+}
+
+const timeOf = (at) => (at ? new Date(at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "");
+
+function InstantBadge({ order }) {
+  if (order.delivery?.method !== "instant") return null;
+  const open = ["paid", "cod_confirmed", "processing", "packed"].includes(order.status);
+  const late = open && order.delivery.promisedBy && new Date(order.delivery.promisedBy) < new Date();
+  return (
+    <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", late ? "bg-danger-50 text-danger-600" : "bg-gold-50 text-gold-700")}>
+      Instant{open && order.delivery.promisedBy ? ` · by ${timeOf(order.delivery.promisedBy)}` : ""}
+    </span>
   );
 }
 
@@ -165,14 +202,17 @@ function OrderPanel({ orderId, onChanged }) {
 
   const a = order.amounts;
   const s = order.shipment ?? {};
-  const next = NEXT[order.status] ?? [];
+  const instant = order.delivery?.method === "instant";
   const onIndiaPost = s.partner === "india_post";
-  const otherBooking = !onIndiaPost && !s.cancelledAt && Boolean(s.shipmentId || s.awb);
-  const choosePartner = Boolean(indiaPost) && !onIndiaPost && !otherBooking && next.includes("packed");
+  const onLocal = s.partner === "local";
+  const otherBooking = !onIndiaPost && !onLocal && !s.cancelledAt && Boolean(s.shipmentId || s.awb);
+  const next = (NEXT[order.status] ?? []).filter((to) => !(order.status === "packed" && to === "out_for_delivery" && !onLocal));
+  const choosePartner = (Boolean(indiaPost) || instant) && !onIndiaPost && !otherBooking && next.includes("packed");
   const fallback = shiprocket ? "shiprocket" : "manual";
-  // Orders to PIN codes only India Post reaches were quoted with it at checkout.
-  const partner = onIndiaPost ? "india_post" : choosePartner ? partnerChoice || (order.delivery?.courier === "India Post" ? "india_post" : fallback) : fallback;
-  const books = partner !== "manual";
+  // Orders to PIN codes only India Post reaches were quoted with it at checkout; instant orders go with a local rider.
+  const suggested = instant ? "local" : order.delivery?.courier === "India Post" ? "india_post" : fallback;
+  const partner = onIndiaPost ? "india_post" : onLocal ? "local" : choosePartner ? partnerChoice || suggested : fallback;
+  const books = partner !== "manual" && partner !== "local";
   const packBody = { ...(books && boxId && !onIndiaPost ? { boxId } : {}), ...(choosePartner ? { partner, ...(partner === "india_post" && articleNumber.trim() ? { articleNumber } : {}) } : {}) };
   const refundable = isAdmin && ["cancelled", "delivered", "rto"].includes(order.status) && !["pending", "processed"].includes(order.refund?.status) && (order.paymentMethod === "cod" ? order.status === "delivered" : Boolean(order.payment?.capturedAt));
 
@@ -186,8 +226,24 @@ function OrderPanel({ orderId, onChanged }) {
             {order.invoiceNumber && ` · Invoice ${order.invoiceNumber}`}
           </p>
         </div>
-        <StatusPill tone={STATUS_TONES[order.status]}>{STATUS_LABELS[order.status]}</StatusPill>
+        <span className="flex items-center gap-2">
+          <InstantBadge order={order} />
+          <StatusPill tone={STATUS_TONES[order.status]}>{STATUS_LABELS[order.status]}</StatusPill>
+        </span>
       </div>
+
+      {instant && ["paid", "cod_confirmed", "processing", "packed"].includes(order.status) && (
+        <p role="status" className="rounded-md border border-gold-300 bg-gold-50 px-3 py-2">
+          Instant delivery{order.delivery.promisedBy ? ` — promised by ${timeOf(order.delivery.promisedBy)} today` : ""}. Pack it and hand it to a local rider (or pick another courier below).
+        </p>
+      )}
+      {s.rider?.name && (
+        <p className="text-ink-700">
+          Rider: {s.rider.name}
+          {s.rider.phone ? ` · +91 ${s.rider.phone}` : ""}
+          {s.courier ? ` · ${s.courier}` : ""}
+        </p>
+      )}
 
       {error && (
         <p role="alert" className="rounded-md border border-danger-600/30 bg-danger-50 px-3 py-2 text-danger-600">
@@ -208,6 +264,10 @@ function OrderPanel({ orderId, onChanged }) {
             to === "shipped" ? (
               <Button key={to} size="sm" variant={mode === "ship" ? "outline" : "brown"} disabled={busy} onClick={() => (s.awb ? move("shipped") : setMode(mode === "ship" ? null : "ship"))}>
                 {ACTION_LABELS[to]}
+              </Button>
+            ) : to === "out_for_delivery" && onLocal && !s.rider?.name ? (
+              <Button key={to} size="sm" variant={mode === "rider" ? "outline" : "brown"} disabled={busy} onClick={() => setMode(mode === "rider" ? null : "rider")}>
+                Hand to rider
               </Button>
             ) : (
               <Button key={to} size="sm" variant={to === "rto" ? "outline" : "brown"} disabled={busy} onClick={() => move(to, to === "packed" ? packBody : {})}>
@@ -236,11 +296,13 @@ function OrderPanel({ orderId, onChanged }) {
             Ship with
             <select value={partner} onChange={(e) => setPartnerChoice(e.target.value)} className="h-11 w-full rounded-md border border-sand-400 bg-white px-3 text-sm text-cocoa-900">
               <option value={fallback}>{shiprocket ? "Shiprocket" : "Another courier (enter the AWB later)"}</option>
-              <option value="india_post">India Post {indiaPost.service}</option>
+              {indiaPost && <option value="india_post">India Post {indiaPost.service}</option>}
+              <option value="local">Local rider (instant delivery)</option>
             </select>
           </label>
         )}
-        {mode === "ship" && <ShipForm busy={busy} onSubmit={(shipment) => move("shipped", Object.keys(shipment).length ? { shipment } : {})} />}
+        {mode === "ship" && (onLocal ? <RiderForm busy={busy} label="Confirm shipped" onSubmit={(shipment) => move("shipped", Object.keys(shipment).length ? { shipment } : {})} /> : <ShipForm busy={busy} onSubmit={(shipment) => move("shipped", Object.keys(shipment).length ? { shipment } : {})} />)}
+        {mode === "rider" && <RiderForm busy={busy} label="Out for delivery" onSubmit={(shipment) => move("out_for_delivery", Object.keys(shipment).length ? { shipment } : {})} />}
         {mode === "cancel" && (
           <form
             className="flex flex-col gap-3 rounded-md border border-danger-600/30 bg-danger-50 p-3"
@@ -266,7 +328,7 @@ function OrderPanel({ orderId, onChanged }) {
       {indiaPost && partner === "india_post" && (
         <IndiaPostPanel order={order} indiaPost={indiaPost} boxId={boxId} setBoxId={setBoxId} articleNumber={articleNumber} setArticleNumber={setArticleNumber} onOrder={(updated, message) => applied(updated, message)} />
       )}
-      {(partner !== "india_post" || order.status === "delivered") && <ShiprocketPanel order={order} shiprocket={shiprocket} isAdmin={isAdmin} boxId={boxId} setBoxId={setBoxId} onRetryBooking={retryBooking} onOrder={(updated, message) => applied(updated, message)} />}
+      {((partner !== "india_post" && partner !== "local") || order.status === "delivered") && <ShiprocketPanel order={order} shiprocket={shiprocket} isAdmin={isAdmin} boxId={boxId} setBoxId={setBoxId} onRetryBooking={retryBooking} onOrder={(updated, message) => applied(updated, message)} />}
 
       <section aria-label="Items">
         <ul className="divide-y divide-sand-400 rounded-md border border-sand-400">
@@ -434,6 +496,7 @@ export default function Orders() {
   const [params, setParams] = useSearchParams();
   const status = params.get("status") ?? "";
   const payment = params.get("payment") ?? "";
+  const delivery = params.get("delivery") ?? "";
   const q = params.get("q") ?? "";
   const page = Number(params.get("page") ?? 1);
   const [search, setSearch] = useState(q);
@@ -466,7 +529,7 @@ export default function Orders() {
 
   useEffect(() => {
     let cancelled = false;
-    const qs = new URLSearchParams({ page: String(page), ...(status ? { status } : {}), ...(payment ? { paymentMethod: payment } : {}), ...(q ? { q } : {}) });
+    const qs = new URLSearchParams({ page: String(page), ...(status ? { status } : {}), ...(payment ? { paymentMethod: payment } : {}), ...(delivery ? { deliveryMethod: delivery } : {}), ...(q ? { q } : {}) });
     api(`/api/admin/orders?${qs}`)
       .then((d) => {
         if (cancelled) return;
@@ -479,7 +542,7 @@ export default function Orders() {
     return () => {
       cancelled = true;
     };
-  }, [status, payment, q, page, reloadKey]);
+  }, [status, payment, delivery, q, page, reloadKey]);
 
   const opened = data?.orders.find((o) => o.id === openId);
   return (
@@ -517,6 +580,15 @@ export default function Orders() {
             <option value="">All</option>
             <option value="razorpay">Prepaid</option>
             <option value="cod">Cash on Delivery</option>
+          </select>
+        </label>
+        <label className="flex min-w-[140px] flex-1 flex-col gap-1.5 text-xs font-medium text-ink-700 sm:flex-none">
+          Delivery
+          <select value={delivery} onChange={(e) => setParam("delivery", e.target.value)} className="h-11 w-full rounded-md border border-sand-400 bg-white px-3 text-sm sm:min-w-[150px]">
+            <option value="">All</option>
+            <option value="standard">Standard</option>
+            <option value="express">Express</option>
+            <option value="instant">Instant</option>
           </select>
         </label>
       </div>
@@ -559,6 +631,7 @@ export default function Orders() {
                 <td>{PAYMENT[o.paymentMethod]}</td>
                 <td>
                   <span className="inline-flex flex-wrap items-center justify-end gap-1">
+                    <InstantBadge order={o} />
                     <StatusPill tone={STATUS_TONES[o.status]}>{STATUS_LABELS[o.status]}</StatusPill>
                     {o.shipment?.error && o.status === "packed" && <span className="text-xs text-danger-600">booking failed</span>}
                     {o.shipment?.alert?.kind && ["shipped", "out_for_delivery", "packed"].includes(o.status) && <span className="text-xs text-danger-600">{o.shipment.alert.title.toLowerCase()}</span>}

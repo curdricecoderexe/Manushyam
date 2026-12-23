@@ -41,6 +41,10 @@ export async function payWithRazorpay(next, { description }) {
       name: "ManushyaM",
       description,
       prefill: next.prefill,
+      // Every payment carries the order number, so it can be matched later even if this page is lost.
+      notes: next.notes,
+      // Close the window when the stock hold ends (the server sends whole seconds).
+      ...(next.timeout ? { timeout: next.timeout } : {}),
       theme: { color: "#8E5A1C" },
       retry: { enabled: true, max_count: 3 },
       handler: (response) => done({ status: "paid", response }),
@@ -52,4 +56,18 @@ export async function payWithRazorpay(next, { description }) {
     });
     checkout.open();
   });
+}
+
+// Sends Razorpay's signed response to the server. A failure here is not fatal: the webhook (or the
+// customer pasting the payment id) confirms the payment independently.
+export async function verifyRazorpayPayment(api, orderNumber, response) {
+  try {
+    const { order } = await api(`/api/orders/${orderNumber}/payment/verify`, {
+      method: "POST",
+      body: { razorpay_order_id: response.razorpay_order_id, razorpay_payment_id: response.razorpay_payment_id, razorpay_signature: response.razorpay_signature },
+    });
+    return order;
+  } catch {
+    return null;
+  }
 }

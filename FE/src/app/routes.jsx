@@ -78,6 +78,7 @@ export const routes = [
       { path: "/login", ...page(() => import("../pages/auth/Login")) },
       { path: "/register", ...page(() => import("../pages/auth/Register")) },
       { path: "/forgot-password", ...page(() => import("../pages/auth/ForgotPassword")) },
+      { path: "/admin-login", ...page(() => import("../pages/auth/AdminLogin")) },
     ],
   },
   {
