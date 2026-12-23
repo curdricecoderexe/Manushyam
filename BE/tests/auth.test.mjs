@@ -88,8 +88,9 @@ describe("login", () => {
     expect(refreshCookie(res)).toBeTruthy();
   });
 
-  it("can skip the code for customers but never for staff", async () => {
-    // The admin controls this from Admin → Security → Blocklist & settings (SecuritySettings doc).
+  it("can skip the code for customers when the admin turns it off; staff/admin skip OTP either way", async () => {
+    // The admin controls the customer flag from Admin → Security → Blocklist & settings (SecuritySettings doc).
+    // Staff/admin logins always skip OTP — they confirm through the admin-login secret URL instead.
     const { SecuritySettings } = require("../Models/Security.js");
     const security = require("../Services/security.js");
     await SecuritySettings.findOneAndUpdate({ _id: "security" }, { $set: { customerLoginOtp: false } }, { upsert: true });
@@ -103,8 +104,8 @@ describe("login", () => {
     const staff = await registerUser(app);
     await User.updateOne({ email: staff.email }, { role: "staff" });
     const staffLogin = await request(app).post("/api/auth/login").send({ email: staff.email, password: staff.password });
-    expect(staffLogin.body.otpRequired).toBe(true);
-    expect(staffLogin.body.accessToken).toBeUndefined();
+    expect(staffLogin.body.otpRequired).toBe(false);
+    expect(staffLogin.body.accessToken).toBeTruthy();
   });
 
   it("locks the account after 8 failed passwords, even for the right password", async () => {
@@ -291,16 +292,14 @@ describe("admin sign-in URL (ADMIN_LOGIN_KEY)", () => {
     return u;
   }
 
-  it("signs staff and admins in with the key, always with an emailed code", async () => {
+  it("signs staff and admins in with the key, straight through (no OTP)", async () => {
     for (const role of ["staff", "admin"]) {
       const u = await teamMember(role);
       const res = await request(keyed).post("/api/auth/admin/login").send({ key: KEY, email: u.email, password: u.password });
       expect(res.status).toBe(200);
-      expect(res.body.otpRequired).toBe(true);
-      expect(res.body.accessToken).toBeUndefined();
-      const verified = await request(keyed).post("/api/auth/login/verify").send({ challengeId: res.body.challengeId, code: lastCode(u.email) });
-      expect(verified.status).toBe(200);
-      expect(verified.body.user.role).toBe(role);
+      expect(res.body.otpRequired).toBe(false);
+      expect(res.body.accessToken).toBeTruthy();
+      expect(res.body.user.role).toBe(role);
     }
   });
 

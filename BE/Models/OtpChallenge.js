@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 
-const PURPOSES = ["register", "login", "reset", "cod"];
+const PURPOSES = ["register", "login", "reset", "cod", "refund"];
 
 // A pending one-time-code challenge. The code itself is never stored, only sha256(code + pepper).
 const otpChallengeSchema = new mongoose.Schema(

@@ -32,6 +32,15 @@ function mockProviders(replies = {}) {
   providerReplies = replies;
 }
 
+// Admin refunds are two-step: /refund/challenge issues an OTP by email, then /refund consumes it.
+// Tests that don't exercise the OTP itself use this helper to run the pair end-to-end.
+async function startRefund(target, order, admin, adminEmail, body = {}) {
+  const { amount, ...rest } = body;
+  const challenge = await request(target).post(`/api/admin/orders/${order._id}/refund/challenge`).set(admin).send(amount !== undefined ? { amount } : {});
+  if (challenge.status !== 200) return challenge;
+  return request(target).post(`/api/admin/orders/${order._id}/refund`).set(admin).send({ challengeId: challenge.body.challengeId, code: lastCode(adminEmail), ...(amount !== undefined ? { amount } : {}), ...rest });
+}
+
 beforeAll(async () => {
   await startDb();
   await Promise.all([Product, CouponRedemption, Coupon, Order, IdempotencyKey, WebhookEvent, PincodeRule].map((m) => m.syncIndexes()));
@@ -508,7 +517,8 @@ describe("Razorpay hardening", () => {
 
   it("marks a failed refund, tells the team and lets an admin retry it", async () => {
     mockProviders({ "/refund": { body: { id: "rfnd_F1", status: "pending" } } });
-    const admin = bearer((await registerAs(app, "admin")).accessToken);
+    const session = await registerAs(app, "admin");
+    const admin = bearer(session.accessToken);
     const s = await shopper();
     const order = await paidOrder(s);
     await request(app).post(`/api/orders/${order.orderNumber}/cancel`).set(s.h).send({});
@@ -519,7 +529,7 @@ describe("Razorpay hardening", () => {
     expect(await Notification.countDocuments({ type: "refund", title: /Refund failed/ })).toBeGreaterThan(0);
 
     mockProviders({ "/refund": { body: { id: "rfnd_F2", status: "processed" } } });
-    const retry = await request(app).post(`/api/admin/orders/${order._id}/refund`).set(admin).send({});
+    const retry = await startRefund(app, order, admin, session.email);
     expect(retry.body.order).toMatchObject({ status: "refunded", refund: { status: "processed", razorpayRefundId: "rfnd_F2" } });
   });
 
@@ -527,12 +537,21 @@ describe("Razorpay hardening", () => {
     let release;
     const gate = new Promise((r) => (release = r));
     mockProviders({ "/refund": async () => (await gate, { body: { id: "rfnd_ONE", status: "pending" } }) });
-    const admin = bearer((await registerAs(app, "admin")).accessToken);
+    // Two admins so their OTP challenges don't collide (createChallenge retires the previous
+    // unconsumed challenge for the same email+purpose), leaving only the refund lock to decide.
+    const sessionA = await registerAs(app, "admin");
+    const sessionB = await registerAs(app, "admin");
+    const adminA = bearer(sessionA.accessToken);
+    const adminB = bearer(sessionB.accessToken);
     const s = await shopper();
     const order = await paidOrder(s);
     await Order.updateOne({ _id: order._id }, { $set: { status: "delivered" } });
-    const a = request(app).post(`/api/admin/orders/${order._id}/refund`).set(admin).send({}).then((r) => r);
-    const b = request(app).post(`/api/admin/orders/${order._id}/refund`).set(admin).send({}).then((r) => r);
+    const chA = await request(app).post(`/api/admin/orders/${order._id}/refund/challenge`).set(adminA).send({});
+    const codeA = lastCode(sessionA.email);
+    const chB = await request(app).post(`/api/admin/orders/${order._id}/refund/challenge`).set(adminB).send({});
+    const codeB = lastCode(sessionB.email);
+    const a = request(app).post(`/api/admin/orders/${order._id}/refund`).set(adminA).send({ challengeId: chA.body.challengeId, code: codeA });
+    const b = request(app).post(`/api/admin/orders/${order._id}/refund`).set(adminB).send({ challengeId: chB.body.challengeId, code: codeB });
     setTimeout(release, 200);
     const results = await Promise.all([a, b]);
     expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
@@ -736,13 +755,16 @@ describe("fulfilment (staff/admin)", () => {
     const order = await paidOrder(s);
     await Order.updateOne({ _id: order._id }, { $set: { status: "delivered" } });
     const staff = bearer((await registerAs(app, "staff")).accessToken);
-    const admin = bearer((await registerAs(app, "admin")).accessToken);
-    expect((await request(app).post(`/api/admin/orders/${order._id}/refund`).set(staff).send({})).status).toBe(403);
-    expect((await request(app).post(`/api/admin/orders/${order._id}/refund`).set(admin).send({ amount: 99801 })).status).toBe(400);
-    const started = await request(app).post(`/api/admin/orders/${order._id}/refund`).set(admin).send({ note: "Damaged in transit" });
+    const adminSession = await registerAs(app, "admin");
+    const admin = bearer(adminSession.accessToken);
+    // Staff cannot start a refund (admin middleware blocks before OTP is in play).
+    expect((await request(app).post(`/api/admin/orders/${order._id}/refund/challenge`).set(staff).send({})).status).toBe(403);
+    // An out-of-range amount is rejected at the challenge step before any code is sent.
+    expect((await request(app).post(`/api/admin/orders/${order._id}/refund/challenge`).set(admin).send({ amount: 99801 })).status).toBe(400);
+    const started = await startRefund(app, order, admin, adminSession.email, { note: "Damaged in transit" });
     expect(started.body.order.refund).toMatchObject({ status: "pending", razorpayRefundId: "rfnd_TEST9", amount: 99800 });
     expect(providerCalls.find((c) => c.url.includes("/payments/pay_TEST000001/refund")).body).toMatchObject({ amount: 99800 });
-    expect((await request(app).post(`/api/admin/orders/${order._id}/refund`).set(admin).send({})).body.error.code).toBe("REFUND_EXISTS");
+    expect((await startRefund(app, order, admin, adminSession.email)).body.error.code).toBe("REFUND_EXISTS");
 
     await razorpayWebhook({ event: "refund.processed", payload: { refund: { entity: { id: "rfnd_TEST9", payment_id: "pay_TEST000001", amount: 99800 } } } });
     expect((await Order.findById(order._id)).status).toBe("refunded");
@@ -751,8 +773,9 @@ describe("fulfilment (staff/admin)", () => {
     const cod = await place(c);
     await Order.updateOne({ orderNumber: cod.body.order.orderNumber }, { $set: { status: "delivered" } });
     const codOrder = await Order.findOne({ orderNumber: cod.body.order.orderNumber });
-    expect((await request(app).post(`/api/admin/orders/${codOrder._id}/refund`).set(admin).send({})).status).toBe(400);
-    const done = await request(app).post(`/api/admin/orders/${codOrder._id}/refund`).set(admin).send({ reference: "UPI-REF-778899" });
+    // COD refunds without a reference still fail validation — but now only after the OTP is accepted.
+    expect((await startRefund(app, codOrder, admin, adminSession.email)).status).toBe(400);
+    const done = await startRefund(app, codOrder, admin, adminSession.email, { reference: "UPI-REF-778899" });
     expect(done.body.order).toMatchObject({ status: "refunded", refund: { status: "processed", reference: "UPI-REF-778899" } });
   });
 
