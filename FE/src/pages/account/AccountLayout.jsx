@@ -37,7 +37,10 @@ export function AccountLayout() {
         </div>
       </div>
       <div className="flex flex-col gap-7 md:flex-row md:items-start">
-        <nav aria-label="Account" className="flex shrink-0 flex-row gap-0.5 overflow-x-auto rounded-lg border border-sand-400 bg-cream-50 p-2.5 md:w-[250px] md:flex-col">
+        <nav
+          aria-label="Account"
+          className="grid shrink-0 grid-cols-2 gap-1.5 rounded-lg border border-sand-400 bg-cream-50 p-2 md:flex md:w-[250px] md:flex-col md:gap-0.5 md:p-2.5"
+        >
           {TABS.map(({ to, label, icon: Icon, end, alsoActiveAt }) => (
             <NavLink
               key={to}
@@ -45,16 +48,25 @@ export function AccountLayout() {
               end={end}
               aria-current={alsoActiveAt === pathname ? "page" : undefined}
               className={({ isActive }) =>
-                cn("flex min-h-12 shrink-0 items-center gap-3 rounded-lg px-3.5 font-serif", isActive || alsoActiveAt === pathname ? "bg-cream-300 text-cocoa-900" : "text-ink-700 hover:bg-cream-200 hover:text-cocoa-900")
+                cn(
+                  "flex min-h-[52px] items-center gap-2 rounded-lg px-3 py-2 font-serif text-[14px] leading-tight md:min-h-12 md:gap-3 md:px-3.5 md:py-0 md:text-base",
+                  isActive || alsoActiveAt === pathname
+                    ? "bg-cream-300 text-cocoa-900"
+                    : "text-ink-700 hover:bg-cream-200 hover:text-cocoa-900"
+                )
               }
             >
-              <Icon className="h-[18px] w-[18px] text-brown-700" strokeWidth={1.6} aria-hidden="true" />
-              {label}
+              <Icon className="h-[18px] w-[18px] shrink-0 text-brown-700" strokeWidth={1.6} aria-hidden="true" />
+              <span className="min-w-0 truncate">{label}</span>
             </NavLink>
           ))}
-          <button type="button" onClick={signOut} className="flex min-h-12 shrink-0 items-center gap-3 rounded-lg px-3.5 font-serif text-danger-600 hover:bg-danger-50 md:mt-1.5 md:border-t md:border-sand-400">
-            <LogOut className="h-[18px] w-[18px]" strokeWidth={1.6} aria-hidden="true" />
-            Log out
+          <button
+            type="button"
+            onClick={signOut}
+            className="col-span-2 flex min-h-[52px] items-center justify-center gap-2 rounded-lg px-3 py-2 font-serif text-[14px] leading-tight text-danger-600 hover:bg-danger-50 md:col-span-1 md:mt-1.5 md:min-h-12 md:justify-start md:gap-3 md:border-t md:border-sand-400 md:px-3.5 md:py-0 md:text-base"
+          >
+            <LogOut className="h-[18px] w-[18px] shrink-0" strokeWidth={1.6} aria-hidden="true" />
+            <span>Log out</span>
           </button>
         </nav>
         <section className="min-w-0 flex-1">
