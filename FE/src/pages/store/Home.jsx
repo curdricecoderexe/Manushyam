@@ -115,7 +115,12 @@ export default function Home() {
             </button>
           </p>
         ) : (
-          <ProductGrid products={products.slice(0, 4)} loading={catalogue.isLoading} variant="compact" rail />
+          <ProductGrid
+            products={products.slice(0, 4)}
+            loading={catalogue.isLoading}
+            variant="compact"
+            className="grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-[repeat(auto-fill,minmax(250px,1fr))]"
+          />
         )}
         <div className="mt-7 flex justify-center md:mt-10">
           <Link to="/solutions" className="flex min-h-[48px] items-center gap-2 rounded-full border border-sand-500 bg-cream-50 px-6 text-sm font-semibold uppercase tracking-[0.14em] text-cocoa-900 transition hover:border-cocoa-900 hover:bg-cream-100 active:scale-[.97]">
