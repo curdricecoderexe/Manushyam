@@ -175,8 +175,8 @@ const schema = z
     // Render Cron calls /api/cron/* with this in the x-cron-secret header. Empty disables the endpoints.
     CRON_SECRET: z.string().min(24, "CRON_SECRET must be at least 24 characters").optional(),
     // GST invoice details (open item: confirm with the owner before launch).
-    INVOICE_LEGAL_NAME: z.string().default("Manushyam Wellness Pvt. Ltd."),
-    INVOICE_ADDRESS: z.string().default("Bengaluru, Karnataka, India"),
+    INVOICE_LEGAL_NAME: z.string().trim().transform((v) => v || undefined).default("Manushyam Wellness Pvt. Ltd."),
+    INVOICE_ADDRESS: z.string().trim().transform((v) => v || undefined).default("Bengaluru, Karnataka, India"),
     INVOICE_GSTIN: z.string().default(""),
     INVOICE_STATE: z.string().default("Karnataka"),
     GST_RATE_PERCENT: z.coerce.number().min(0).max(28).default(18),

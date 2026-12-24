@@ -61,7 +61,7 @@ describe("loadEnv", () => {
 
   it("requires a database password in production", () => {
     const prod = { ...testEnvVars, NODE_ENV: "production", SMTP_USER: "shop@gmail.com", SMTP_PASS: "abcdefghijklmnop", TRUST_PROXY_HOPS: "1", CORS_ORIGINS: "https://manushyam.com", APP_URL: "https://manushyam.com", ADMIN_LOGIN_KEY: "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7" };
-    expect(() => loadEnv({ ...prod, MONGODB_URI: "mongodb://localhost:27017/manushyam?replicaSet=rs0" })).toThrow(/MONGODB_URI: must include a database user and password/);
+    expect(() => loadEnv({ ...prod, MONGODB_URI: "mongodb://db.internal:27017/shop" })).toThrow(/MONGODB_URI: must include a database user and password/);
     expect(() => loadEnv({ ...prod, MONGODB_URI: "mongodb://manushyam_app@127.0.0.1:27019/manushyam" })).toThrow(/MONGODB_URI/);
     expect(loadEnv({ ...prod, MONGODB_URI: DB_WITH_PASSWORD }).isProd).toBe(true);
     expect(loadEnv({ ...prod, MONGODB_URI: "mongodb+srv://app:pw@shop.abc12.mongodb.net/manushyam" }).isProd).toBe(true);
