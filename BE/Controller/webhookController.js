@@ -25,8 +25,10 @@ async function razorpay(req, res) {
   if (!event || typeof event !== "object" || typeof event.event !== "string") {
     return res.status(400).json({ error: { code: "INVALID_JSON", message: "Invalid body", requestId: req.id } });
   }
-  // Razorpay sends a unique id per event (the same id on every redelivery of that event).
-  const eventId = req.get("x-razorpay-event-id") || crypto.createHash("sha256").update(req.body).digest("hex");
+  // De-duplicated on the signed body, not the x-razorpay-event-id header: the signature covers only the body, so a
+  // captured webhook replayed with a fresh header must still be recognised. Redeliveries of one event carry the
+  // same body, so they collapse to the same id as before.
+  const eventId = crypto.createHash("sha256").update(req.body).digest("hex");
   const { event: minimal, refs, occurredAt } = minimiseRazorpay(event);
   // A webhook secret shared with another Razorpay account (or a sub-merchant) must not move our orders.
   const accountId = getEnv().RAZORPAY_ACCOUNT_ID;

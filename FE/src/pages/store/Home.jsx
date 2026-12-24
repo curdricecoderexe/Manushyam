@@ -15,13 +15,17 @@ import { cn, formatPaise } from "../../lib/cn";
 import { HOME_FEATURES, RITUAL_STEPS } from "../../data/content";
 import { Testimonials } from "../../components/home/Testimonials";
 import { useAppearance } from "../../lib/appearance";
+import { FESTIVE } from "../../lib/season";
+import { Bow, CandyStripe, FestiveRibbon, Holly } from "../../components/festive/Festive";
 
 
 function BestsellerCard({ product, rating }) {
   const packShot = useAppearance("homeBestseller");
   if (!product) return <Skeleton className="h-[380px] rounded-lg" />;
   return (
-    <div className="grid overflow-hidden rounded-2xl border border-sand-400 bg-cream-200 shadow-lg md:grid-cols-2 md:rounded-lg">
+    <div className="relative">
+    {FESTIVE && <Bow className="absolute -top-7 left-1/2 z-[1] w-20 -translate-x-1/2 md:-top-8 md:w-24" />}
+    <div className={cn("grid overflow-hidden rounded-2xl border bg-cream-200 shadow-lg md:grid-cols-2 md:rounded-lg", FESTIVE ? "border-[#C62030]/30 ring-4 ring-[#C62030]/10" : "border-sand-400")}>
       <img src={packShot.src} alt={packShot.alt} className="aspect-[4/3] w-full object-cover md:aspect-auto md:h-full md:min-h-[380px]" />
       <div className="flex flex-col justify-center gap-3.5 p-5 sm:p-8 md:gap-[18px] lg:p-14">
         <Badge className="self-start">{product.badges[0] || "Bestseller"}</Badge>
@@ -45,6 +49,7 @@ function BestsellerCard({ product, rating }) {
         </div>
       </div>
     </div>
+    </div>
   );
 }
 
@@ -66,21 +71,24 @@ export default function Home() {
       />
 
       {content.data ? (
-        <HeroCarousel slides={content.data.slides} subline={settings?.heroSubline} rating={settings?.rating} trustedBy={settings?.trustedBy} />
+        <HeroCarousel slides={content.data.slides} subline={settings?.heroSubline} />
       ) : (
-        <section className="bg-cocoa-950" aria-label="Featured">
+        <section className={FESTIVE ? "bg-cocoa-950" : "bg-cream-50"} aria-label="Featured">
           <div className="container-page flex min-h-[560px] items-center py-14 md:min-h-[600px]">
             {/* Keep an h1 on the page even before the slides arrive. */}
-            <h1 className="whitespace-pre-line font-display text-[clamp(2.5rem,10vw,3.25rem)] leading-[1.05] text-ivory md:text-[clamp(3rem,4.6vw,4.75rem)]">{"Rooted in\nRitual."}</h1>
+            <h1 className={cn("whitespace-pre-line font-display text-[clamp(2.5rem,10vw,3.25rem)] leading-[1.04] md:text-[clamp(3.1rem,4.8vw,5rem)]", FESTIVE ? "text-ivory" : "text-cocoa-900")}>{"Rooted in\nRitual."}</h1>
           </div>
         </section>
       )}
 
-      <section className="container-page relative z-[2] mt-10 md:mt-14">
+      {FESTIVE && <FestiveRibbon messages={settings?.announcements} />}
+
+      <section className={cn("container-page relative z-[2] mt-10 md:mt-14", FESTIVE && "mt-14 md:mt-20")}>
         <BestsellerCard product={bestseller} rating={settings?.rating} />
       </section>
 
       <section aria-label="Why it works" className="container-page mt-6 md:mt-8">
+        {FESTIVE && <CandyStripe className="mx-6 rounded-t-md" />}
         <ul className="grid grid-cols-2 gap-y-2 rounded-2xl border border-sand-400 bg-cream-200 px-1 py-5 md:rounded-lg md:px-2 md:py-7 lg:grid-cols-4">
           {HOME_FEATURES.map((f, i) => (
             <li key={f.title} className={cn("flex flex-col items-center gap-2.5 px-4 py-2 text-center", i < HOME_FEATURES.length - 1 && "lg:border-r lg:border-sand-400", i % 2 === 0 && "max-lg:border-r max-lg:border-sand-400")}>
@@ -95,7 +103,8 @@ export default function Home() {
       </section>
 
       <section className="container-page pb-6 pt-14 md:pt-24" aria-labelledby="shop-title">
-        <SectionTitle subtitle="A KASHAYAM ritual for every head of hair." className="mb-6 md:mb-10">
+        {FESTIVE && <Holly className="mx-auto mb-2 h-8 w-12" />}
+        <SectionTitle subtitle={FESTIVE ? "Gift the KASHAYAM ritual this Christmas, for every head of hair." : "A KASHAYAM ritual for every head of hair."} className="mb-6 md:mb-10">
           <span id="shop-title">Shop the Therapy</span>
         </SectionTitle>
         {catalogue.error ? (

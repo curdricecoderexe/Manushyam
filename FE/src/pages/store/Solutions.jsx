@@ -12,6 +12,8 @@ import { cn } from "../../lib/cn";
 import { CONCERN_LABELS, SORT_OPTIONS, TYPE_LABELS } from "../../data/content";
 import { useAppearance } from "../../lib/appearance";
 import { breadcrumbJsonLd } from "../../lib/seo";
+import { FESTIVE } from "../../lib/season";
+import { FestiveHang, GreetingLine } from "../../components/festive/Festive";
 
 const CRUMBS = [{ label: "Home", to: "/" }, { label: "Solutions" }];
 
@@ -173,11 +175,13 @@ export default function Solutions() {
     <>
       <Seo title={title} description="Ayurvedic anti-hair-fall therapies for men, women and complete routines — crafted with the KASHAYAM process." path="/solutions" noindex={hasFilters} jsonLd={breadcrumbJsonLd(CRUMBS)} />
 
-      <section className="border-b border-sand-400 bg-[linear-gradient(180deg,#FBF6EE_0%,#F4E8D6_100%)]">
-        <div className="container-page pb-12 pt-7">
+      <section className="relative overflow-hidden border-b border-sand-400 bg-[linear-gradient(180deg,#FBF6EE_0%,#F4E8D6_100%)]">
+        {FESTIVE && <FestiveHang />}
+        <div className="container-page relative pb-12 pt-7">
           <Breadcrumbs items={CRUMBS} />
           <div className="mt-7 flex flex-wrap items-end justify-between gap-6">
             <div className="flex max-w-[640px] flex-col gap-3.5">
+              {FESTIVE && <GreetingLine className="-mb-2" />}
               <span className="eyebrow">Shop for your concern</span>
               <h1 className="font-display text-[clamp(40px,5vw,64px)] leading-[1.05]">{title}</h1>
               <p className="text-[17px]">Ayurvedic therapies crafted with the 5000-year-old KASHAYAM process — for men, for women, and for complete routines.</p>

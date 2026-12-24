@@ -422,7 +422,8 @@ async function reconcilePayment(order, { source = "system" } = {}) {
 
 // Checkout success callback, after the signature was verified: confirm with Razorpay's own record
 // (captures if needed, records the method and checks the amount). If Razorpay can't be reached the
-// valid signature is proof enough and the webhook / cron will fill in the details.
+// valid signature is proof enough and the webhook / cron will fill in the details. If Razorpay answers
+// that the payment failed or was refunded, the order is not marked paid: it stays pending.
 async function confirmCheckoutPayment(order, { paymentId }) {
   let payment = null;
   try {
@@ -436,6 +437,10 @@ async function confirmCheckoutPayment(order, { paymentId }) {
   if (payment && ["authorized", "captured"].includes(payment.status)) {
     const settled = await settleRazorpayPayment(payment, { source: "customer" });
     if (settled) return settled;
+  }
+  if (payment && ["failed", "refunded"].includes(payment.status)) {
+    await recordPaymentFailure({ razorpayOrderId: order.payment.razorpayOrderId, reason: `Razorpay reports the payment as ${payment.status}` });
+    throw new AppError(402, "PAYMENT_NOT_COMPLETED", "This payment didn’t go through. Please try again; if money was deducted it will be refunded automatically.");
   }
   return (await markPaid({ razorpayOrderId: order.payment.razorpayOrderId, paymentId, source: "customer" })) ?? Order.findById(order._id);
 }

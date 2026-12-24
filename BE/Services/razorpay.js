@@ -22,7 +22,9 @@ function razorpayMode(env = getEnv()) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const retriable = (status) => status === 429 || status >= 500;
 
-async function request(method, path, body, { retry = false } = {}) {
+// exposeProviderMessage: pass Razorpay's own error text through (admin-only calls such as refunds and captures,
+// where it tells staff what to fix). Customer-facing calls get a generic message; the detail is logged.
+async function request(method, path, body, { retry = false, exposeProviderMessage = false } = {}) {
   const env = getEnv();
   if (!razorpayConfigured(env)) throw new AppError(503, "PAYMENTS_UNAVAILABLE", "Online payments aren’t available right now. Please try again later.");
   const auth = Buffer.from(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`).toString("base64");
@@ -52,7 +54,8 @@ async function request(method, path, body, { retry = false } = {}) {
       continue;
     }
     logger.error({ status: res.status, method, path, error: data?.error }, "Razorpay request failed");
-    const err = new AppError(502, "PAYMENT_PROVIDER_ERROR", data?.error?.description || "The payment service returned an error. Please try again.");
+    const generic = "The payment service returned an error. Please try again.";
+    const err = new AppError(502, "PAYMENT_PROVIDER_ERROR", (exposeProviderMessage && data?.error?.description) || generic);
     err.providerStatus = res.status;
     err.providerCode = data?.error?.code;
     throw err;
@@ -93,12 +96,12 @@ async function fetchOrderPayments(razorpayOrderId) {
 // Only needed when automatic capture is off in the Razorpay dashboard (or for late authorisations,
 // which Razorpay leaves uncaptured). Uncaptured payments are auto-refunded by Razorpay after a few days.
 function capturePayment({ paymentId, amount }) {
-  return request("POST", `/payments/${encodeURIComponent(paymentId)}/capture`, { amount, currency: "INR" });
+  return request("POST", `/payments/${encodeURIComponent(paymentId)}/capture`, { amount, currency: "INR" }, { exposeProviderMessage: true });
 }
 
 function refundPayment({ paymentId, amount, notes, receipt }) {
   const speed = getEnv().RAZORPAY_REFUND_SPEED || "normal";
-  return request("POST", `/payments/${encodeURIComponent(paymentId)}/refund`, { amount, speed, notes: cleanNotes(notes), ...(receipt ? { receipt: String(receipt).slice(0, 40) } : {}) });
+  return request("POST", `/payments/${encodeURIComponent(paymentId)}/refund`, { amount, speed, notes: cleanNotes(notes), ...(receipt ? { receipt: String(receipt).slice(0, 40) } : {}) }, { exposeProviderMessage: true });
 }
 
 function hmacHex(secret, payload) {

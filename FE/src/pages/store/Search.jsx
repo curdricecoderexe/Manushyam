@@ -5,6 +5,8 @@ import { ProductGrid } from "../../components/product/ProductCard";
 import { Button } from "../../components/ui/button";
 import { useQuery, withQuery } from "../../lib/query";
 import { SHOP_BY_CONCERN } from "../../data/content";
+import { FESTIVE } from "../../lib/season";
+import { FestiveHang } from "../../components/festive/Festive";
 
 export default function SearchPage() {
   const [params] = useSearchParams();
@@ -16,7 +18,8 @@ export default function SearchPage() {
   return (
     <>
       <Seo title={q ? `Search: ${q}` : "Search"} path="/search" noindex />
-      <section className="border-b border-sand-400 bg-[linear-gradient(180deg,#FBF6EE_0%,#F4E8D6_100%)] px-4 pb-12 pt-12 text-center">
+      <section className="relative overflow-hidden border-b border-sand-400 bg-[linear-gradient(180deg,#FBF6EE_0%,#F4E8D6_100%)] px-4 pb-12 pt-12 text-center">
+        {FESTIVE && <FestiveHang />}
         <span className="eyebrow">Search</span>
         <h1 className="mb-6 mt-3 font-display text-[clamp(36px,4.4vw,56px)] leading-[1.05]">{q ? <>Results for “{q}”</> : "Find your therapy"}</h1>
         {/* key: a new ?q= from the header resets the box to that query. */}

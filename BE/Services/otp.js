@@ -7,10 +7,13 @@ const OTP_TTL_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
 const RESEND_COOLDOWN_MS = 30 * 1000;
 const MAX_SENDS = 5;
-// New challenges per email and purpose per hour. Each allows MAX_ATTEMPTS guesses, so this caps
-// brute force of the 6-digit code (by someone who already has the password) at ~50 guesses an hour.
+// New challenges per email and purpose per hour and per day. Each allows MAX_ATTEMPTS guesses in total
+// (resending a code keeps the count), so brute force of the 6-digit code is capped at 50 guesses an hour
+// and 100 a day per email.
 const MAX_CHALLENGES_PER_HOUR = 10;
+const MAX_CHALLENGES_PER_DAY = 20;
 const HOUR_MS = 3600 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
 function generateCode() {
   return crypto.randomInt(0, 1_000_000).toString().padStart(6, "0");
@@ -28,8 +31,12 @@ function safeEqualHex(a, b) {
 
 // Creates a challenge and returns { challenge, code }. The caller emails the code.
 async function createChallenge({ purpose, email, user, payload }) {
-  const recent = await OtpChallenge.countDocuments({ email, purpose, createdAt: { $gt: new Date(Date.now() - HOUR_MS) } });
+  const [recent, today] = await Promise.all([
+    OtpChallenge.countDocuments({ email, purpose, createdAt: { $gt: new Date(Date.now() - HOUR_MS) } }),
+    OtpChallenge.countDocuments({ email, purpose, createdAt: { $gt: new Date(Date.now() - DAY_MS) } }),
+  ]);
   if (recent >= MAX_CHALLENGES_PER_HOUR) throw new AppError(429, "OTP_SEND_LIMIT", "Too many codes requested. Please try again in an hour.");
+  if (today >= MAX_CHALLENGES_PER_DAY) throw new AppError(429, "OTP_SEND_LIMIT", "Too many codes requested today. Please try again tomorrow.");
   // One live challenge per email+purpose: starting again retires the old one (kept, so the hourly
   // cap above can count it; the TTL index purges it later).
   await OtpChallenge.updateMany({ email, purpose, consumedAt: { $exists: false } }, { $set: { consumedAt: new Date(), attempts: MAX_ATTEMPTS } });
@@ -55,9 +62,10 @@ async function resendChallenge(challengeId) {
   const wait = challenge.lastSentAt.getTime() + RESEND_COOLDOWN_MS - Date.now();
   if (wait > 0) throw new AppError(429, "OTP_COOLDOWN", `Please wait ${Math.ceil(wait / 1000)} seconds before requesting a new code.`);
   if (challenge.sendCount >= MAX_SENDS) throw new AppError(429, "OTP_SEND_LIMIT", "Too many codes requested. Please start again later.");
+  // A new code does not reset the guess count: a challenge allows MAX_ATTEMPTS guesses in total.
+  if (challenge.attempts >= MAX_ATTEMPTS) throw new AppError(429, "OTP_LOCKED", "Too many incorrect attempts. Please start again.");
   const code = generateCode();
   challenge.codeHash = hashCode(code);
-  challenge.attempts = 0;
   challenge.lastSentAt = new Date();
   challenge.sendCount += 1;
   challenge.expiresAt = new Date(Date.now() + OTP_TTL_MS);
@@ -82,7 +90,7 @@ async function verifyChallenge({ challengeId, purpose, email, code }) {
 
   if (!safeEqualHex(challenge.codeHash, hashCode(String(code)))) {
     if (challenge.attempts >= MAX_ATTEMPTS) {
-      throw new AppError(429, "OTP_LOCKED", "Too many incorrect attempts. Please request a new code.");
+      throw new AppError(429, "OTP_LOCKED", "Too many incorrect attempts. Please start again.");
     }
     throw invalid;
   }

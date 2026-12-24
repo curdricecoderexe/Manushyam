@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link } from "react-router";
 import { Seo } from "../../components/Seo";
 import { SectionTitle } from "../../components/ui/ornaments";
@@ -6,6 +7,8 @@ import { buttonVariants } from "../../components/ui/button-variants";
 import { ArrowIcon } from "../../components/ui/button";
 import { cn } from "../../lib/cn";
 import { DHT_FEATURES, EXTRACTS, HOW_IT_WORKS_BENEFITS, HOW_IT_WORKS_STEPS, OILS, SHOP_BY_CONCERN, SUPPORT_INGREDIENTS } from "../../data/content";
+import { FESTIVE } from "../../lib/season";
+import { FestiveHang } from "../../components/festive/Festive";
 
 function Follicle({ ring, dot }) {
   return (
@@ -54,13 +57,27 @@ function DhtIllustration({ blocked }) {
 
 const imageWell = "flex items-center justify-center rounded-full border border-sand-400 bg-[radial-gradient(circle_at_35%_30%,#FFFFFF_0%,#F1E4D0_80%)]";
 
+// Oswald sets one heading on this page only, so it isn't part of the site-wide font request: it's loaded here,
+// cut down to that heading's letters (a few KB instead of the whole family).
+const POSTER_TITLE = "DHT BLOCKER";
+function usePosterFont() {
+  useEffect(() => {
+    const id = "font-poster";
+    if (document.getElementById(id)) return;
+    const link = Object.assign(document.createElement("link"), { id, rel: "stylesheet", href: `https://fonts.googleapis.com/css2?family=Oswald:wght@600&display=swap&text=${encodeURIComponent(POSTER_TITLE)}` });
+    document.head.appendChild(link);
+  }, []);
+}
+
 export default function Ingredients() {
+  usePosterFont();
   return (
     <>
       <Seo title="How it Works & Ingredients" description="How Manushyam works: a natural DHT blocker from Ginseng, 3 powerful extracts and 4 nourishing oils for reduced hair fall." path="/ingredients" />
 
       <div className="container-page flex flex-col gap-[72px] pb-24 pt-10">
-        <section aria-labelledby="how-title" className="flex flex-wrap items-center gap-9 rounded-[22px] xl:flex-nowrap border border-[#C9A063]/45 bg-[#161210] p-7 text-ivory shadow-lg lg:p-12">
+        <section aria-labelledby="how-title" className="relative flex flex-wrap items-center gap-9 overflow-hidden rounded-[22px] xl:flex-nowrap border border-[#C9A063]/45 bg-[#161210] p-7 text-ivory shadow-lg lg:p-12">
+          {FESTIVE && <FestiveHang />}
           <div className="flex flex-[1_1_200px] flex-col gap-4">
             <h1 id="how-title" className="text-[clamp(30px,3vw,40px)] leading-[1.15] text-ivory">
               How

@@ -1,15 +1,19 @@
 import { Link, Outlet } from "react-router";
 import { ShieldCheck, Truck, Lock } from "lucide-react";
 import { useAppearance } from "../../lib/appearance";
+import { FESTIVE } from "../../lib/season";
+import { FestiveHang, Snowfall } from "../../components/festive/Festive";
 
 export function AuthLayout() {
   const logoIvory = useAppearance("logoLight").src;
   const panel = useAppearance("authPanel");
   return (
     <div className="flex min-h-screen flex-col bg-cream-100 lg:flex-row">
+      {FESTIVE && <Snowfall />}
       <aside className="relative flex min-h-[248px] flex-col justify-between gap-6 overflow-hidden bg-cocoa-950 px-5 pb-14 pt-5 lg:min-h-[300px] lg:w-[46%] lg:px-14 lg:py-10">
         <img src={panel.src} alt="" className="absolute inset-0 h-full w-full object-cover opacity-60 lg:opacity-55" />
         <div className="absolute inset-0 bg-gradient-to-b from-cocoa-950/30 via-cocoa-950/50 to-cocoa-950/95 lg:from-cocoa-950/20 lg:via-transparent lg:to-cocoa-950/90" aria-hidden="true" />
+        {FESTIVE && <FestiveHang />}
         <Link to="/" aria-label="Manushyam home" className="relative self-start">
           <img src={logoIvory} alt="Manushyam" className="h-11 w-auto lg:h-14" />
         </Link>

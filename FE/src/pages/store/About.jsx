@@ -8,6 +8,8 @@ import { ArrowIcon } from "../../components/ui/button";
 import { cn } from "../../lib/cn";
 import { PROMISES, WHY_MANUSHYAM } from "../../data/content";
 import { useAppearance } from "../../lib/appearance";
+import { FESTIVE } from "../../lib/season";
+import { FestiveHang, GreetingLine } from "../../components/festive/Festive";
 
 export default function About() {
   const hero = useAppearance("aboutHero");
@@ -18,9 +20,11 @@ export default function About() {
       <Seo title="About Us" description="Manushyam is curatively prepared using a 5000-year-old KASHAYAM Ayurvedic process — rooted in Ayurveda, inspired by nature." path="/about" />
 
       <section className="mx-auto max-w-[1320px] px-4 pt-8 md:px-6">
-        <div className="grid items-center gap-8 rounded-xl border border-sand-400 bg-grad-cream p-7 md:grid-cols-2 lg:p-14">
+        <div className="relative grid items-center gap-8 overflow-hidden rounded-xl border border-sand-400 bg-grad-cream p-7 md:grid-cols-2 lg:p-14">
+          {FESTIVE && <FestiveHang />}
           <div className="flex flex-col items-center gap-[18px] text-center lg:px-10">
             <SproutMark className="h-[26px] w-10" />
+            {FESTIVE && <GreetingLine className="-mb-3" />}
             <span className="text-eyebrow uppercase text-cocoa-900">Our Philosophy</span>
             <h1 className="font-display text-[clamp(42px,4.8vw,66px)] leading-[1.05]">About Manushyam</h1>
             <LotusDivider />

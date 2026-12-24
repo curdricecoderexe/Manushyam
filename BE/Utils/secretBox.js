@@ -5,10 +5,22 @@ const crypto = require("crypto");
 // or is derived from JWT_ACCESS_SECRET when that isn't set.
 const PREFIX = "v1";
 
+function derive(material) {
+  return Buffer.from(crypto.hkdfSync("sha256", Buffer.from(material), Buffer.from("manushyam-settings"), Buffer.from("integration-secrets"), 32));
+}
+
 function keyFrom(env) {
   const material = env.SETTINGS_ENCRYPTION_KEY || env.JWT_ACCESS_SECRET;
   if (!material) throw new Error("No key material for stored secrets");
-  return Buffer.from(crypto.hkdfSync("sha256", Buffer.from(material), Buffer.from("manushyam-settings"), Buffer.from("integration-secrets"), 32));
+  return derive(material);
+}
+
+// Keys to try when opening: the current one, then the JWT-derived key that sealed values saved before
+// SETTINGS_ENCRYPTION_KEY was set (so adding the dedicated key doesn't lose them; they move to it when saved again).
+function openKeys(env) {
+  const keys = [keyFrom(env)];
+  if (env.SETTINGS_ENCRYPTION_KEY && env.JWT_ACCESS_SECRET) keys.push(derive(env.JWT_ACCESS_SECRET));
+  return keys;
 }
 
 // 16-byte GCM tag is the only size we produce or accept; pinning it stops short-tag forgeries.
@@ -27,9 +39,17 @@ function open(sealed, env) {
   if (version !== PREFIX || !iv || !tag || data === undefined) throw new Error("Unrecognised secret format");
   const tagBuf = Buffer.from(tag, "base64url");
   if (tagBuf.length !== AUTH_TAG_LENGTH) throw new Error("Unrecognised secret format");
-  const decipher = crypto.createDecipheriv("aes-256-gcm", keyFrom(env), Buffer.from(iv, "base64url"), { authTagLength: AUTH_TAG_LENGTH });
-  decipher.setAuthTag(tagBuf);
-  return Buffer.concat([decipher.update(Buffer.from(data, "base64url")), decipher.final()]).toString("utf8");
+  let lastError;
+  for (const key of openKeys(env)) {
+    try {
+      const decipher = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64url"), { authTagLength: AUTH_TAG_LENGTH });
+      decipher.setAuthTag(tagBuf);
+      return Buffer.concat([decipher.update(Buffer.from(data, "base64url")), decipher.final()]).toString("utf8");
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError;
 }
 
 module.exports = { seal, open };

@@ -27,7 +27,25 @@ Admin uploads are saved on this server and served by the API at `/uploads/…`. 
   file, create it, and make it writable by the user that runs the API.
 - If the API host isn't `api.manushyam.com`, change it in `FE/netlify.toml` too.
 
-## 3. Backups
+## 3. Scheduled jobs
+
+The API's housekeeping runs only when something calls it. Without these calls, stock held by unpaid orders is
+never released, shipment statuses don't update, failed webhooks aren't retried and the security detector
+doesn't run. `CRON_SECRET` (at least 24 characters) must be set in the API's environment file; with it unset
+the endpoints answer 404.
+
+`deploy/cron.sh` reads `CRON_SECRET` and `PORT` from `~/manushyam-server.env` (or `ENV_FILE`) and calls the API
+on 127.0.0.1. Add to the crontab of the user that owns that file (`crontab -e`):
+
+```
+*/5 * * * * /path/to/Manushyam/deploy/cron.sh cleanup >> /var/log/manushyam-cron.log 2>&1
+*/5 * * * * /path/to/Manushyam/deploy/cron.sh webhooks-retry >> /var/log/manushyam-cron.log 2>&1
+*/5 * * * * /path/to/Manushyam/deploy/cron.sh security-detect >> /var/log/manushyam-cron.log 2>&1
+7 * * * *   /path/to/Manushyam/deploy/cron.sh sync-shipments >> /var/log/manushyam-cron.log 2>&1
+15 1 * * *  /path/to/Manushyam/deploy/cron.sh analytics-rollup >> /var/log/manushyam-cron.log 2>&1
+```
+
+## 4. Backups
 
 `deploy/backup.sh` dumps the store database and archives the uploads folder into `/var/backups/manushyam`,
 keeping 14 days. Add it to the server's crontab (`crontab -e`):

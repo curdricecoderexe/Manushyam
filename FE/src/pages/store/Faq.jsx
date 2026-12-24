@@ -10,6 +10,8 @@ import { useQuery } from "../../lib/query";
 import { cn } from "../../lib/cn";
 import { CONTACT } from "../../data/site";
 import { FAQ_TOPICS } from "../../data/content";
+import { FESTIVE } from "../../lib/season";
+import { FestiveHang } from "../../components/festive/Festive";
 
 const normalise = (s) => s.toLowerCase().normalize("NFKD").replace(/[^\w\s]/g, " ");
 
@@ -37,7 +39,9 @@ export default function Faq() {
     <>
       <Seo title="Frequently Asked Questions" description="Answers about the Manushyam ritual, ingredients, orders, payments and returns." path="/faq" jsonLd={jsonLd} />
 
-      <section className="border-b border-sand-400 bg-[linear-gradient(180deg,#FBF3E6_0%,#F3E5CF_100%)] px-4 pb-14 pt-16 text-center">
+      <section className="relative overflow-hidden border-b border-sand-400 bg-[linear-gradient(180deg,#FBF3E6_0%,#F3E5CF_100%)] px-4 pb-14 pt-16 text-center">
+        {FESTIVE && <FestiveHang />}
+        {FESTIVE && <FestiveHang className="left-0 right-auto -scale-x-100" />}
         <span className="eyebrow">Help Centre</span>
         <h1 className="mb-3 mt-3.5 font-display text-[clamp(42px,5vw,64px)] leading-[1.05]">Frequently Asked Questions</h1>
         <p className="mx-auto mb-[26px] max-w-[560px] text-[17px]">Everything about the ritual, ingredients, orders, payments and returns.</p>

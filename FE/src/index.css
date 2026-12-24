@@ -548,6 +548,20 @@ html.has-buybar {
   to { transform: scaleX(1); }
 }
 
+/* Christmas decorations (components/festive). */
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@keyframes twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .35; }
+}
+@keyframes sway {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(4deg); }
+}
+
 @layer utilities {
   /* Horizontal snap rows (product rails): no visible scrollbar, momentum scrolling. */
   .snap-rail {

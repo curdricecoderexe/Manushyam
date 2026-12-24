@@ -91,7 +91,9 @@ const securitySettingsSchema = new mongoose.Schema(
     _id: { type: String, default: "security" },
     // Block an IP automatically once its threat score reaches `threshold` within `windowMinutes`.
     autoBlock: { type: Boolean, default: true },
-    threshold: { type: Number, default: 30, min: 5, max: 1000 },
+    // 50 = five attack-shaped requests (high, 10 points each) in the window; low enough to stop scanners, high
+    // enough that one curious visitor or a false positive on a shared mobile IP doesn't block everyone behind it.
+    threshold: { type: Number, default: 50, min: 5, max: 1000 },
     windowMinutes: { type: Number, default: 10, min: 1, max: 1440 },
     // 0 = permanent.
     blockHours: { type: Number, default: 24, min: 0, max: 8760 },

@@ -166,6 +166,21 @@ function currentScore(ip, windowMs) {
   return entry.score;
 }
 
+// Threat scores and automatic blocks are per IPv4 address, and per /64 for IPv6 (one home or phone gets a whole
+// /64, so scoring single v6 addresses would let an attacker rotate past the threshold).
+function ipv6Prefix64(address) {
+  const [head, tail] = address.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return `${groups.slice(0, 4).map((g) => parseInt(g || "0", 16).toString(16)).join(":")}::/64`;
+}
+
+function scoreKey(ip) {
+  const address = normalizeIp(ip);
+  return net.isIP(address) === 6 ? ipv6Prefix64(address) : address;
+}
+
 function addScore(ip, points, windowMs) {
   const now = Date.now();
   let entry = scores.get(ip);
@@ -223,8 +238,9 @@ async function saveEvent(event) {
   if (settings.alertAdmins && SEVERITY_RANK[event.severity] >= SEVERITY_RANK.high) alertAdmins(doc);
   if (event.ip && SEVERITY_SCORE[event.severity] > 0 && event.type !== "ip.auto_blocked" && event.type !== "ip.blocked_request") {
     const windowMs = settings.windowMinutes * 60000;
-    const score = addScore(event.ip, SEVERITY_SCORE[event.severity], windowMs);
-    if (settings.autoBlock && score >= settings.threshold) await autoBlock(event.ip, score, settings, event.type);
+    const key = scoreKey(event.ip);
+    const score = addScore(key, SEVERITY_SCORE[event.severity], windowMs);
+    if (settings.autoBlock && score >= settings.threshold) await autoBlock(event.ip, key, score, settings, event.type);
   }
   return doc;
 }
@@ -263,20 +279,29 @@ function alertAdmins(doc) {
   );
 }
 
-async function autoBlock(ip, score, settings, trigger) {
+// Automatic blocks escalate: 1 hour the first time, 6 hours the second, then the admin's setting (blockHours,
+// 0 = permanent) for repeat offenders within 30 days. Short first blocks keep a false positive, or a shopper
+// sharing a mobile carrier's IP with an attacker, from losing the shop for a whole day.
+const ESCALATION_HOURS = [1, 6];
+const STRIKE_WINDOW_MS = 30 * 86400000;
+
+async function autoBlock(ip, key, score, settings, trigger) {
   const { scope } = classifyIp(ip);
   if (scope === "loopback") return; // never lock the server (or local development) out of itself
   if (await findRule("allow", ip)) return;
   if (await findRule("block", ip)) return;
-  const expiresAt = settings.blockHours > 0 ? new Date(Date.now() + settings.blockHours * 3600000) : undefined;
+  const strikes = await SecurityEvent.countDocuments({ type: "ip.auto_blocked", "details.target": key, createdAt: { $gt: new Date(Date.now() - STRIKE_WINDOW_MS) } });
+  const step = ESCALATION_HOURS[strikes];
+  const hours = step !== undefined && (settings.blockHours === 0 || step < settings.blockHours) ? step : settings.blockHours;
+  const expiresAt = hours > 0 ? new Date(Date.now() + hours * 3600000) : undefined;
   try {
-    await IpRule.create({ kind: "block", target: ip, source: "auto", reason: `Threat score ${score} within ${settings.windowMinutes} min (last: ${trigger})`, expiresAt });
+    await IpRule.create({ kind: "block", target: key, source: "auto", reason: `Threat score ${score} within ${settings.windowMinutes} min (last: ${trigger})`, expiresAt });
   } catch (err) {
     if (err.code !== 11000) throw err;
   }
   await reloadRules();
-  scores.delete(ip);
-  await saveEvent({ type: "ip.auto_blocked", severity: "critical", ip, details: { score, trigger, hours: settings.blockHours }, expiresAt: retentionDate() });
+  scores.delete(key);
+  await saveEvent({ type: "ip.auto_blocked", severity: "critical", ip, details: { score, trigger, hours, target: key, strike: strikes + 1 }, expiresAt: retentionDate() });
 }
 
 // --- Middleware -------------------------------------------------------------------------------
@@ -315,8 +340,10 @@ async function ipGuard(req, res, next) {
   }
 }
 
-// Attack signatures. Each is checked against the decoded path, query values and (outside the admin
-// API, where staff legitimately write HTML) body string values.
+// Attack signatures. Each is checked against the decoded path, query values and body string values, except
+// bodies of the admin API (staff legitimately write HTML) and of browser telemetry (error reports carry stack
+// traces such as "at eval (…)", which would otherwise read as attacks and block real shoppers).
+const NO_BODY_INSPECTION = /^\/api\/(admin\/|client-errors|analytics\/)/;
 const SIGNATURES = [
   { type: "threat.sqli", rule: "sqli-union", rx: /\bunion\b[\s/*()]+(all[\s/*()]+)?select\b/i },
   { type: "threat.sqli", rule: "sqli-tautology", rx: /['"`]\s*(or|and|\|\||&&)\s*['"`(]?\s*\w+\s*['"`]?\s*=\s*['"`]?\s*\w+/i },
@@ -382,7 +409,7 @@ function inspect(req) {
 
   const values = [["path", decode(req.originalUrl.split("?")[0])]];
   collect(req.query, "query", values);
-  if (!req.originalUrl.startsWith("/api/admin/") && req.body && typeof req.body === "object") collect(req.body, "body", values);
+  if (!NO_BODY_INSPECTION.test(req.originalUrl) && req.body && typeof req.body === "object") collect(req.body, "body", values);
 
   const seen = new Set();
   for (const [field, raw] of values) {
