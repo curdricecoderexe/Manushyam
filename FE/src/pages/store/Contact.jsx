@@ -12,6 +12,8 @@ import { api } from "../../lib/api";
 import { CONTACT } from "../../data/site";
 import { cn } from "../../lib/cn";
 import { useAppearance } from "../../lib/appearance";
+import { FESTIVE } from "../../lib/season";
+import { FestiveHang, GreetingLine } from "../../components/festive/Festive";
 
 const SUBJECTS = [
   ["orders", "Orders & shipping"],
@@ -211,9 +213,11 @@ export default function Contact() {
     <>
       <Seo title="Contact Us" description="We’re here to help on your journey to stronger, healthier hair. WhatsApp, email or send us a message." path="/contact" />
 
-      <section className="bg-grad-cream">
+      <section className="relative overflow-hidden bg-grad-cream">
+        {FESTIVE && <FestiveHang className="md:hidden" />}
         <div className="container-page grid items-center gap-8 py-10 md:grid-cols-[1fr_1.2fr]">
           <div className="flex flex-col gap-4">
+            {FESTIVE && <GreetingLine className="-mb-2" />}
             <h1 className="font-display text-[clamp(42px,5vw,64px)] leading-[1.05]">Contact Us</h1>
             <p className="max-w-[420px] text-[17px]">We’re here to help you on your journey to stronger, healthier, and more confident hair.</p>
           </div>

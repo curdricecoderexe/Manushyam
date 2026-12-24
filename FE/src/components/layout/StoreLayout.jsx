@@ -10,6 +10,8 @@ import { AnalyticsTracker, CookieConsent } from "../privacy/CookieConsent";
 import { Toaster } from "../../toast/ToastProvider";
 import { useToast } from "../../toast/context";
 import { signalPrerenderReady } from "../../lib/query";
+import { FESTIVE } from "../../lib/season";
+import { Snowfall } from "../festive/Festive";
 
 export function StoreLayout() {
   const { toasts, dismiss } = useToast();
@@ -25,6 +27,7 @@ export function StoreLayout() {
         <Outlet />
       </main>
       <Footer />
+      {FESTIVE && !/^\/(checkout|account)/.test(pathname) && <Snowfall />}
       <ChatWidget />
       <MobileTabBar />
       <MiniCart />

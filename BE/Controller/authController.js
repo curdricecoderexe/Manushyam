@@ -5,6 +5,7 @@ const { hashPassword, verifyPassword } = require("../Services/password");
 const otp = require("../Services/otp");
 const tokens = require("../Services/tokens");
 const mailer = require("../Services/mailer");
+const { enqueue } = require("../Services/mailQueue");
 const { invalidateUser } = require("../Services/userCache");
 const { AppError } = require("../Utils/AppError");
 const { recordEvent, getSettings: getSecuritySettings } = require("../Services/security");
@@ -42,14 +43,14 @@ async function startSession(res, user, req, familyId) {
 async function registerStart(req, res) {
   const { name, email, password } = req.body;
   const existing = await User.exists({ email });
+  // Hashed in both branches and emails are queued, so neither the answer nor its timing reveals registered emails.
+  const passwordHash = await hashPassword(password);
   if (existing) {
-    // Same response as a new signup so the form can't be used to discover registered emails.
-    await mailer.sendAccountExistsEmail({ to: email });
+    enqueue("account-exists", () => mailer.sendAccountExistsEmail({ to: email }));
     return res.status(202).json({ challengeId: crypto.randomUUID(), email: maskEmail(email), expiresIn: otp.OTP_TTL_MS / 1000 });
   }
-  const passwordHash = await hashPassword(password);
   const { challenge, code } = await otp.createChallenge({ purpose: "register", email, payload: { name, passwordHash } });
-  await mailer.sendOtpEmail({ to: email, code, purpose: "register" });
+  enqueue("otp-register", () => mailer.sendOtpEmail({ to: email, code, purpose: "register" }));
   return res.status(202).json({ challengeId: challenge.challengeId, email: maskEmail(email), expiresIn: otp.OTP_TTL_MS / 1000 });
 }
 
@@ -94,13 +95,29 @@ async function adminLogin(req, res) {
 async function passwordLogin(req, res, entry) {
   const { email, password } = req.body;
   const user = await User.findOne({ email }).select("+passwordHash +failedLoginCount +lockUntil");
+  const invalidCredentials = () => new AppError(401, "INVALID_CREDENTIALS", "Email or password is incorrect.");
 
-  if (user?.lockUntil && user.lockUntil > new Date()) {
-    recordEvent(req, { type: "auth.login_failed", severity: "medium", user: user._id, email, details: { reason: "locked" } });
-    throw new AppError(429, "ACCOUNT_LOCKED", "Too many failed attempts. Try again in 15 minutes or reset your password.");
+  // The password is always checked first, so every answer below takes the same time.
+  const ok = await verifyPassword(password, user?.passwordHash);
+
+  // Wrong door: team accounts don't exist on the shopper page (once ADMIN_LOGIN_KEY is set) and customers don't
+  // exist on the admin page. Answered like an unknown email, before any failure counting or lock check, so the
+  // public page can neither lock a team account nor reveal one.
+  const isTeam = Boolean(user) && user.role !== "customer";
+  const wrongDoor = Boolean(user) && (entry === "admin" ? !isTeam : isTeam && Boolean(req.app.locals.env.ADMIN_LOGIN_KEY));
+  if (wrongDoor) {
+    const reason = entry === "admin" ? "customer_on_admin_login" : "team_on_store_login";
+    recordEvent(req, { type: "auth.login_failed", severity: "medium", user: user._id, email, details: { reason } });
+    throw invalidCredentials();
   }
 
-  const ok = await verifyPassword(password, user?.passwordHash);
+  // Locked accounts get the same answer as a wrong password (no account discovery); the owner was emailed when
+  // the lock started.
+  if (user?.lockUntil && user.lockUntil > new Date()) {
+    recordEvent(req, { type: "auth.login_failed", severity: "medium", user: user._id, email, details: { reason: "locked" } });
+    throw invalidCredentials();
+  }
+
   if (user && ok && user.blockedAt && !user.deletedAt) {
     recordEvent(req, { type: "auth.login_failed", severity: "medium", user: user._id, email, details: { reason: "blocked" } });
     throw new AppError(403, "ACCOUNT_BLOCKED", "This account has been blocked. Contact support.");
@@ -110,32 +127,26 @@ async function passwordLogin(req, res, entry) {
       const failed = (user.failedLoginCount || 0) + 1;
       const update = failed >= MAX_FAILED_LOGINS ? { failedLoginCount: 0, lockUntil: new Date(Date.now() + LOCK_MS) } : { failedLoginCount: failed };
       await User.updateOne({ _id: user._id }, { $set: update });
-      if (update.lockUntil) recordEvent(req, { type: "auth.locked", severity: "high", user: user._id, email, details: { attempts: MAX_FAILED_LOGINS } });
+      if (update.lockUntil) {
+        recordEvent(req, { type: "auth.locked", severity: "high", user: user._id, email, details: { attempts: MAX_FAILED_LOGINS } });
+        enqueue("account-locked", () => mailer.sendAccountLockedEmail({ to: user.email, minutes: LOCK_MS / 60000 }));
+      }
     }
     recordEvent(req, { type: "auth.login_failed", severity: "low", user: user?._id, email, details: { reason: !user ? "unknown_email" : !ok ? "bad_password" : "inactive" } });
-    throw new AppError(401, "INVALID_CREDENTIALS", "Email or password is incorrect.");
+    throw invalidCredentials();
   }
 
   if (user.failedLoginCount || user.lockUntil) {
     await User.updateOne({ _id: user._id }, { $set: { failedLoginCount: 0 }, $unset: { lockUntil: 1 } });
   }
 
-  // Right password, wrong door: answered exactly like a wrong password so neither page reveals team accounts.
-  const isTeam = user.role !== "customer";
-  const wrongDoor = entry === "admin" ? !isTeam : isTeam && Boolean(req.app.locals.env.ADMIN_LOGIN_KEY);
-  if (wrongDoor) {
-    const reason = entry === "admin" ? "customer_on_admin_login" : "team_on_store_login";
-    recordEvent(req, { type: "auth.login_failed", severity: "medium", user: user._id, email, details: { reason } });
-    throw new AppError(401, "INVALID_CREDENTIALS", "Email or password is incorrect.");
-  }
-
-  // Customers confirm with a code only when the admin has turned it on in
-  // Admin → Security → Blocklist & settings (default: on). Staff/admin skip OTP.
+  // Staff and admins always confirm with an emailed code (second factor). Customers do when the admin has it on in
+  // Admin → Security → Blocklist & settings (default: on).
   const securitySettings = await getSecuritySettings().catch(() => ({ customerLoginOtp: true }));
-  const needsOtp = user.role === "customer" && securitySettings.customerLoginOtp;
+  const needsOtp = isTeam || securitySettings.customerLoginOtp;
   if (needsOtp) {
     const { challenge, code } = await otp.createChallenge({ purpose: "login", email: user.email, user: user._id });
-    await mailer.sendOtpEmail({ to: user.email, code, purpose: "login" });
+    enqueue("otp-login", () => mailer.sendOtpEmail({ to: user.email, code, purpose: "login" }));
     return res.json({ otpRequired: true, challengeId: challenge.challengeId, email: maskEmail(user.email), expiresIn: otp.OTP_TTL_MS / 1000 });
   }
 
@@ -156,7 +167,7 @@ async function loginVerify(req, res) {
 
 async function resendCode(req, res) {
   const { challenge, code } = await otp.resendChallenge(req.body.challengeId);
-  await mailer.sendOtpEmail({ to: challenge.email, code, purpose: challenge.purpose });
+  enqueue("otp-resend", () => mailer.sendOtpEmail({ to: challenge.email, code, purpose: challenge.purpose }));
   return res.json({ ok: true, expiresIn: otp.OTP_TTL_MS / 1000 });
 }
 
@@ -190,7 +201,8 @@ async function forgotPassword(req, res) {
     if (!recent) {
       try {
         const { code } = await otp.createChallenge({ purpose: "reset", email, user: user._id });
-        await mailer.sendOtpEmail({ to: email, code, purpose: "reset" });
+        // Queued: awaiting SMTP only for real accounts would let response time reveal them.
+        enqueue("otp-reset", () => mailer.sendOtpEmail({ to: email, code, purpose: "reset" }));
       } catch (err) {
         // Over the hourly cap: answer exactly as for an unknown email, so the limit can't reveal accounts.
         if (err.code !== "OTP_SEND_LIMIT") throw err;
@@ -211,7 +223,7 @@ async function resetPassword(req, res) {
   await tokens.revokeAllForUser(challenge.user);
   invalidateUser(challenge.user);
   recordEvent(req, { type: "auth.password_reset", severity: "info", user: challenge.user, email });
-  await mailer.sendPasswordChangedEmail({ to: email });
+  enqueue("password-changed", () => mailer.sendPasswordChangedEmail({ to: email }));
   return res.json({ message: "Your password has been reset. Please sign in." });
 }
 

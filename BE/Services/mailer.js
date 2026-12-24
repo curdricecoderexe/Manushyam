@@ -100,6 +100,17 @@ function sendPasswordChangedEmail({ to }) {
   });
 }
 
+function sendAccountLockedEmail({ to, minutes }) {
+  return sendMail({
+    to,
+    subject: "Sign-in to your Manushyam account was paused",
+    heading: "Too many sign-in attempts",
+    bodyHtml: `<p style="margin:0">We paused sign-in to your account for ${minutes} minutes after several incorrect passwords. If this was you, wait and try again or reset your password. If it wasn’t, reset your password and contact ${escapeHtml(getEnv().SUPPORT_EMAIL)}.</p>`,
+    text: `Sign-in to your Manushyam account was paused for ${minutes} minutes after several incorrect passwords. If this wasn't you, reset your password and contact ${getEnv().SUPPORT_EMAIL}.`,
+    meta: { purpose: "account-locked" },
+  });
+}
+
 function sendAccountDeletedEmail({ to, anonymizedOrders }) {
   const kept = anonymizedOrders
     ? `<p style="margin:0 0 16px">We are required to keep GST invoices for ${anonymizedOrders} past order${anonymizedOrders === 1 ? "" : "s"}. They no longer carry your name, email, phone or street address.</p>`
@@ -114,4 +125,4 @@ function sendAccountDeletedEmail({ to, anonymizedOrders }) {
   });
 }
 
-module.exports = { sendMail, verifyTransport, sendOtpEmail, sendAccountExistsEmail, sendPasswordChangedEmail, sendAccountDeletedEmail, outbox, escapeHtml };
+module.exports = { sendMail, verifyTransport, sendOtpEmail, sendAccountExistsEmail, sendPasswordChangedEmail, sendAccountLockedEmail, sendAccountDeletedEmail, outbox, escapeHtml };

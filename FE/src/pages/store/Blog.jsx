@@ -14,6 +14,8 @@ import { api } from "../../lib/api";
 import { useQuery, withQuery } from "../../lib/query";
 import { cn } from "../../lib/cn";
 import { useAppearance } from "../../lib/appearance";
+import { FESTIVE } from "../../lib/season";
+import { FestiveHang, GreetingLine } from "../../components/festive/Festive";
 
 const PAGE_SIZE = 4;
 
@@ -205,9 +207,11 @@ export default function Blog() {
     <>
       <Seo title={categoryName ? `${categoryName} — Blogs & Reviews` : "Blogs & Reviews"} description="Ayurvedic wisdom, real results. Expert advice, honest reviews and time-tested rituals for stronger, healthier hair." path={category ? `/blog?category=${category}` : "/blog"} />
 
-      <section className="border-b border-sand-400 bg-grad-cream">
+      <section className="relative overflow-hidden border-b border-sand-400 bg-grad-cream">
+        {FESTIVE && <FestiveHang className="md:hidden" />}
         <div className="container-page grid items-center gap-8 py-10 md:grid-cols-[1fr_1.1fr] lg:py-14">
           <div className="flex flex-col gap-4">
+            {FESTIVE && <GreetingLine className="-mb-2" />}
             <h1 className="font-display text-[clamp(42px,5vw,64px)] leading-[1.05]">Blogs &amp; Reviews</h1>
             <p className="font-serif text-xl text-cocoa-900">Ayurvedic wisdom, real results.</p>
             <p className="max-w-[420px] text-[17px]">Expert advice, honest reviews, and time-tested rituals for stronger, healthier hair.</p>

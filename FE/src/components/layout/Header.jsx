@@ -7,6 +7,8 @@ import { SHOP_BY_CONCERN } from "../../data/content";
 import { cn, formatPaise } from "../../lib/cn";
 import { useQuery } from "../../lib/query";
 import { AnnouncementBar } from "./AnnouncementBar";
+import { FESTIVE } from "../../lib/season";
+import { SantaHat, StringLights } from "../festive/Festive";
 import { useAuth } from "../../auth/context";
 import { useCart } from "../../cart/context";
 import { NotificationBell } from "../notifications/NotificationBell";
@@ -116,13 +118,15 @@ export function Header() {
       </a>
       <AnnouncementBar />
       <div className={cn("sticky top-0 z-30 border-b border-[#EFE3D1] bg-cream-50 transition-shadow", scrolled && "shadow-xs")}>
+        {FESTIVE && <StringLights className="absolute inset-x-0 top-full" />}
         <div className="mx-auto flex max-w-[1320px] items-center justify-between gap-3 px-4 py-2.5 sm:gap-6 sm:py-3 lg:px-6">
           <button type="button" className="flex h-11 w-11 items-center justify-center text-cocoa-900 xl:hidden" aria-label="Open menu" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
             <Menu strokeWidth={1.7} />
           </button>
 
-          <Link to="/" aria-label="Manushyam home" data-brand-logo className="shrink-0">
+          <Link to="/" aria-label="Manushyam home" data-brand-logo className="relative shrink-0">
             <img src={logo} alt="Manushyam" className="h-10 w-auto sm:h-11 xl:h-[54px]" />
+            {FESTIVE && <SantaHat className="absolute -left-2 top-[18%] w-[22px] -rotate-[24deg] sm:w-6 xl:top-[20%] xl:w-7" />}
           </Link>
 
           <nav aria-label="Main" className="hidden items-center gap-7 xl:flex 2xl:gap-9">

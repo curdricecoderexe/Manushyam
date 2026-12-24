@@ -5,6 +5,8 @@ import { FOOTER_LINKS } from "../../data/site";
 import { NewsletterForm } from "../engagement/NewsletterForm";
 import { openCookieSettings } from "../../lib/consent";
 import { useQuery } from "../../lib/query";
+import { FESTIVE } from "../../lib/season";
+import { StringLights } from "../festive/Festive";
 
 // Each logo can be replaced in Admin → Homepage & content → Images.
 const PAYMENT_SLOTS = ["paymentVisa", "paymentMastercard", "paymentRupay", "paymentUpi"];
@@ -39,7 +41,13 @@ export function Footer() {
   const links = useQuery("/api/settings").data?.settings?.social ?? {};
   const socials = SOCIALS.filter((s) => /^https:\/\//.test(links[s.key] ?? ""));
   return (
-    <footer className="border-t border-sand-400 bg-cream-200">
+    <footer className="relative border-t border-sand-400 bg-cream-200">
+      {FESTIVE && (
+        <>
+          <StringLights className="absolute inset-x-0 top-0" />
+          <p className="pt-10 text-center font-serif text-xl italic text-gold-700 sm:text-2xl">Merry Christmas &amp; a Happy New Year</p>
+        </>
+      )}
       <div className="container-page grid grid-cols-1 gap-8 pb-10 pt-12 sm:grid-cols-2 sm:gap-10 sm:py-16 lg:grid-cols-[1.3fr_1fr_1fr_1fr_1.5fr]">
         <div className="flex flex-col gap-4">
           <img src={logo} alt="Manushyam" className="h-14 w-auto self-start" />
