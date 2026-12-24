@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useAppearance } from "../../lib/appearance";
 import { Link, NavLink, Outlet, matchPath, useLocation, useNavigate } from "react-router";
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from "motion/react";
 import { ChevronRight, ChevronsLeft, ChevronsRight, CornerDownLeft, LogOut, Menu, Monitor, Moon, PenLine, Plus, Search, Store, Sun, X, Zap } from "lucide-react";
-import logoIvory from "../../assets/brand/logo-ivory.png";
 import { cn } from "../../lib/cn";
 import { navForRole } from "../../data/adminNav";
 import { useAuth } from "../../auth/context";
@@ -113,6 +113,7 @@ function AdminNav({ groups, collapsed, onSignOut, onToggle }) {
 }
 
 function SidebarBrand({ role, collapsed }) {
+  const logoIvory = useAppearance("logoLight").src;
   return (
     <div className={cn("flex h-16 shrink-0 items-center gap-2.5 px-5", collapsed && "justify-center px-0")}>
       {collapsed ? (

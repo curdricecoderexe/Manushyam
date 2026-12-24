@@ -8,7 +8,6 @@ const orders = require("../Services/orders");
 const otp = require("../Services/otp");
 const { sendOtpEmail } = require("../Services/mailer");
 const { shiprocketConfigured } = require("../Services/shiprocket");
-const { indiaPostStatus, isActive: onIndiaPost } = require("../Services/indiaPost");
 const { sendInvoice } = require("./orderController");
 const { audit } = require("../Services/audit");
 const { parseCsv, toCsv } = require("../Services/csv");
@@ -61,7 +60,7 @@ async function listOrders(req, res) {
 }
 
 async function getOrder(req, res) {
-  res.json({ order: (await loadOrder(req.params.id)).toAdmin(), shiprocket: shiprocketConfigured(), indiaPost: indiaPostStatus() });
+  res.json({ order: (await loadOrder(req.params.id)).toAdmin(), shiprocket: shiprocketConfigured() });
 }
 
 async function updateStatus(req, res) {
@@ -70,7 +69,7 @@ async function updateStatus(req, res) {
   // Staff handle fulfilment; cancelling (which can trigger a refund) is an admin decision.
   if (req.body.status === "cancelled" && source !== "admin") throw AppError.forbidden("Only an admin can cancel orders.");
   const before = order.status;
-  const updated = await orders.advanceOrder(order, req.body.status, { source, by: req.user.id, note: req.body.note, shipment: req.body.shipment, boxId: req.body.boxId, partner: req.body.partner, articleNumber: req.body.articleNumber });
+  const updated = await orders.advanceOrder(order, req.body.status, { source, by: req.user.id, note: req.body.note, shipment: req.body.shipment, boxId: req.body.boxId, partner: req.body.partner });
   audit(req, { action: "order.status", resourceId: order._id, before: { status: before }, after: { status: updated.status, ...(req.body.note ? { note: req.body.note } : {}), ...(req.body.shipment ? { shipment: req.body.shipment } : {}) }, summary: order.orderNumber });
   res.json({ order: updated.toAdmin() });
 }
@@ -79,7 +78,6 @@ async function updateStatus(req, res) {
 async function retryShipment(req, res) {
   const order = await loadOrder(req.params.id);
   if (!shiprocketConfigured()) throw new AppError(503, "SHIPPING_UNAVAILABLE", "Shiprocket isn’t configured.");
-  if (onIndiaPost(order.shipment)) throw new AppError(409, "OTHER_COURIER", "This order ships with India Post.");
   // Packed: book (or finish booking). Already with the courier: only finish the pickup / label.
   const finishing = ["shipped", "out_for_delivery"].includes(order.status) && order.shipment?.shipmentId;
   if (order.status !== "packed" && !finishing) throw new AppError(409, "INVALID_TRANSITION", "Only packed orders can be booked with the courier.");
@@ -163,7 +161,7 @@ async function invoice(req, res) {
 // --- Delivery rules ----------------------------------------------------------------------------
 
 async function getDelivery(req, res) {
-  res.json({ settings: await getDeliverySettings(), shiprocket: shiprocketConfigured(), indiaPost: indiaPostStatus() });
+  res.json({ settings: await getDeliverySettings(), shiprocket: shiprocketConfigured() });
 }
 
 async function updateDelivery(req, res) {

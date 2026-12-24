@@ -1,7 +1,7 @@
 const integrations = require("../Services/integrations");
 const { audit } = require("../Services/audit");
 
-// Admin → Settings → Integrations (Shiprocket, India Post). Secrets are never returned.
+// Admin → Settings → Integrations (Shiprocket). Secrets are never returned.
 
 function webhookUrls(req) {
   const origin = `${req.protocol}://${req.get("host")}`;
@@ -21,7 +21,7 @@ async function update(req, res) {
 }
 
 async function test(req, res) {
-  const result = req.params.provider === "shiprocket" ? await integrations.testShiprocket() : await integrations.testIndiaPost();
+  const result = await integrations.testShiprocket();
   res.json(result);
 }
 

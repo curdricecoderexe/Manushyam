@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { useAppearance } from "../../lib/appearance";
 import { Link, NavLink, useLocation } from "react-router";
 import { Search, User, Heart, ShoppingBag, ChevronDown, Menu, X } from "lucide-react";
-import logo from "../../assets/brand/logo.webp";
 import { NAV_ITEMS } from "../../data/site";
 import { SHOP_BY_CONCERN } from "../../data/content";
 import { cn, formatPaise } from "../../lib/cn";
@@ -63,6 +63,7 @@ function SolutionsMenu({ onNavigate }) {
 }
 
 export function Header() {
+  const logo = useAppearance("logo").src;
   const { count: cartCount } = useCart();
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);

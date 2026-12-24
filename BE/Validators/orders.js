@@ -12,12 +12,6 @@ const orderNumber = z
   .regex(/^MM\d{6}-[A-Z0-9]{5}$/, "Enter your order number, e.g. MM261004-7KQ2X");
 const note = z.string().trim().max(300).optional();
 const eta = z.object({ min: z.number().int().min(0).max(30), max: z.number().int().min(0).max(30) }).strict().refine((e) => e.max >= e.min, { message: "Max days must be at least min days" });
-// Spaces and lower case from a typed or scanned India Post barcode are fine; the check digit is verified later.
-const articleNumber = z
-  .string()
-  .max(30)
-  .transform((v) => v.replace(/\s+/g, "").toUpperCase())
-  .pipe(z.string().regex(/^[A-Z]{2}\d{9}IN$/, "13 characters, e.g. EK123456785IN"));
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM (24-hour)");
 const page = z.coerce.number().int().min(1).max(500).default(1);
 
@@ -125,12 +119,9 @@ const schemas = {
       // Box to ship in when packing (Admin → Box sizes); empty = the suggested box.
       boxId: objectId.optional(),
       // Who ships it, chosen when packing. "manual" = no automatic booking. Empty = the order's default.
-      partner: z.enum(["shiprocket", "india_post", "local", "manual"]).optional(),
-      articleNumber: articleNumber.optional(),
+      partner: z.enum(["shiprocket", "local", "manual"]).optional(),
     })
     .strict(),
-  indiaPostBook: z.object({ boxId: objectId.optional(), articleNumber: articleNumber.optional() }).strict(),
-  indiaPostRate: z.object({ boxId: objectId.optional() }).strict(),
   bookShipment: z.object({ boxId: objectId.optional() }).strict(),
   // --- Shiprocket actions from the order panel ---
   srPush: z.object({ boxId: objectId.optional() }).strict(),

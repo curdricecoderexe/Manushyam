@@ -53,7 +53,7 @@ export default function Styleguide() {
           <Button variant="linkLight">Our Philosophy</Button>
         </div>
         <div className="flex flex-wrap items-center gap-4">
-          <Button variant="goldSm">Shop Men <ArrowIcon className="w-4" /></Button>
+          <Button variant="goldSm">Shop for Men <ArrowIcon className="w-4" /></Button>
           <Button variant="brown" size="lg"><ShoppingBag className="h-5 w-5" strokeWidth={1.6} />Add to Cart</Button>
           <Button variant="green" size="lg"><Zap className="h-5 w-5 fill-gold-500 text-gold-500" />Buy Now</Button>
           <Button variant="outline">Read More <ArrowIcon className="w-4" /></Button>

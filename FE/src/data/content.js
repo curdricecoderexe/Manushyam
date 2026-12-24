@@ -45,7 +45,7 @@ export const TESTIMONIAL = { quote: "After just a few weeks, my hair feels stron
 
 export const PRODUCT_TRUST = [
   { label: "Razorpay Secure Payments", icon: ICONS.lock },
-  { label: "UPI, Cards & Net Banking", icon: ICONS.cash },
+  { label: "UPI & Cards", icon: ICONS.cash },
   { label: "Shiprocket Shipping", icon: ICONS.truck },
   { label: "GST Invoice Available", icon: ICONS.invoice },
 ];

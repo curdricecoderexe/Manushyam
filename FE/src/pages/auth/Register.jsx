@@ -59,7 +59,7 @@ export default function Register() {
       <AuthTabs active="register" />
       <form onSubmit={submit} noValidate className="flex flex-col gap-4">
         <div>
-          <h1 className="mb-1.5 text-[32px] leading-tight">Create your account</h1>
+          <h1 className="mb-1.5 text-[28px] leading-tight sm:text-[32px]">Create your account</h1>
           <p className="text-ink-500">Join 10,000+ customers on their hair ritual.</p>
         </div>
         {errors.form && <p role="alert" className="rounded-md border border-danger-600/30 bg-danger-50 px-4 py-3 text-sm text-danger-600">{errors.form}</p>}

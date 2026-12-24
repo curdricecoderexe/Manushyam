@@ -21,14 +21,14 @@ function BestsellerCard({ product, rating }) {
   const packShot = useAppearance("homeBestseller");
   if (!product) return <Skeleton className="h-[380px] rounded-lg" />;
   return (
-    <div className="grid overflow-hidden rounded-lg border border-sand-400 bg-cream-200 shadow-lg md:grid-cols-2">
-      <img src={packShot.src} alt={packShot.alt} className="h-full min-h-[300px] w-full object-cover md:min-h-[380px]" />
-      <div className="flex flex-col justify-center gap-[18px] p-8 lg:p-14">
+    <div className="grid overflow-hidden rounded-2xl border border-sand-400 bg-cream-200 shadow-lg md:grid-cols-2 md:rounded-lg">
+      <img src={packShot.src} alt={packShot.alt} className="aspect-[4/3] w-full object-cover md:aspect-auto md:h-full md:min-h-[380px]" />
+      <div className="flex flex-col justify-center gap-3.5 p-5 sm:p-8 md:gap-[18px] lg:p-14">
         <Badge className="self-start">{product.badges[0] || "Bestseller"}</Badge>
-        <h2 className="text-[clamp(30px,3vw,42px)] leading-[1.15]">{product.name}</h2>
-        <p className="max-w-[420px] text-[17px]">{product.summary}. {product.tagline}.</p>
+        <h2 className="text-[clamp(26px,3vw,42px)] leading-[1.15]">{product.name}</h2>
+        <p className="max-w-[420px] text-[15px] leading-relaxed sm:text-[17px]">{product.summary}. {product.tagline}.</p>
         <div className="flex flex-wrap items-center gap-3.5">
-          <span className="font-serif text-[30px] text-cocoa-900">{formatPaise(product.price)}</span>
+          <span className="font-serif text-[26px] text-cocoa-900 sm:text-[30px]">{formatPaise(product.price)}</span>
           {rating && (
             <span className="flex items-center gap-1.5 text-sm text-ink-700">
               <Star />
@@ -37,7 +37,7 @@ function BestsellerCard({ product, rating }) {
           )}
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-3.5">
-          <AddToCartButton product={product} size="md" showIcon className="text-[17px]" />
+          <AddToCartButton product={product} size="md" showIcon className="text-[17px] max-sm:min-h-[50px] max-sm:flex-1 max-sm:rounded-full" />
           <Link to={`/solutions/${product.slug}`} className={cn(buttonVariants({ variant: "arrow" }), "px-1 py-3 text-[15px]")}>
             Shop Now
             <ArrowIcon />
@@ -66,36 +66,36 @@ export default function Home() {
       />
 
       {content.data ? (
-        <HeroCarousel slides={content.data.slides} subline={settings?.heroSubline} />
+        <HeroCarousel slides={content.data.slides} subline={settings?.heroSubline} rating={settings?.rating} trustedBy={settings?.trustedBy} />
       ) : (
-        <section className="bg-cocoa-950 px-4 pb-[140px] pt-6 md:px-6" aria-label="Featured">
-          <div className="mx-auto flex min-h-[600px] max-w-[1320px] items-center rounded-xl border border-[#C9A063]/55 bg-grad-hero px-10">
+        <section className="bg-cocoa-950" aria-label="Featured">
+          <div className="container-page flex min-h-[560px] items-center py-14 md:min-h-[600px]">
             {/* Keep an h1 on the page even before the slides arrive. */}
-            <h1 className="whitespace-pre-line font-display text-display-xl text-ivory">{"Rooted in\nRitual."}</h1>
+            <h1 className="whitespace-pre-line font-display text-[clamp(2.5rem,10vw,3.25rem)] leading-[1.05] text-ivory md:text-[clamp(3rem,4.6vw,4.75rem)]">{"Rooted in\nRitual."}</h1>
           </div>
         </section>
       )}
 
-      <section className="container-page relative z-[2] -mt-[110px]">
+      <section className="container-page relative z-[2] mt-10 md:mt-14">
         <BestsellerCard product={bestseller} rating={settings?.rating} />
       </section>
 
-      <section aria-label="Why it works" className="container-page mt-8">
-        <ul className="grid grid-cols-2 rounded-lg border border-sand-400 bg-cream-200 px-2 py-7 lg:grid-cols-4">
+      <section aria-label="Why it works" className="container-page mt-6 md:mt-8">
+        <ul className="grid grid-cols-2 gap-y-2 rounded-2xl border border-sand-400 bg-cream-200 px-1 py-5 md:rounded-lg md:px-2 md:py-7 lg:grid-cols-4">
           {HOME_FEATURES.map((f, i) => (
             <li key={f.title} className={cn("flex flex-col items-center gap-2.5 px-4 py-2 text-center", i < HOME_FEATURES.length - 1 && "lg:border-r lg:border-sand-400", i % 2 === 0 && "max-lg:border-r max-lg:border-sand-400")}>
-              <span className="flex h-16 w-16 items-center justify-center rounded-full border border-sand-500 bg-cream-100 text-gold-600">
-                <PathIcon d={f.icon} size={28} />
+              <span className="flex h-12 w-12 items-center justify-center rounded-full border border-sand-500 bg-cream-100 text-gold-600 md:h-16 md:w-16">
+                <PathIcon d={f.icon} size={24} className="md:h-7 md:w-7" />
               </span>
-              <span className="text-base font-medium text-cocoa-900">{f.title}</span>
-              <span className="text-sm text-ink-500">{f.sub}</span>
+              <span className="text-[15px] font-medium leading-tight text-cocoa-900 md:text-base">{f.title}</span>
+              <span className="text-[13px] text-ink-500 md:text-sm">{f.sub}</span>
             </li>
           ))}
         </ul>
       </section>
 
-      <section className="container-page pb-6 pt-24" aria-labelledby="shop-title">
-        <SectionTitle subtitle="A KASHAYAM ritual for every head of hair." className="mb-10">
+      <section className="container-page pb-6 pt-14 md:pt-24" aria-labelledby="shop-title">
+        <SectionTitle subtitle="A KASHAYAM ritual for every head of hair." className="mb-6 md:mb-10">
           <span id="shop-title">Shop the Therapy</span>
         </SectionTitle>
         {catalogue.error ? (
@@ -106,17 +106,23 @@ export default function Home() {
             </button>
           </p>
         ) : (
-          <ProductGrid products={products.slice(0, 4)} loading={catalogue.isLoading} variant="compact" />
+          <ProductGrid products={products.slice(0, 4)} loading={catalogue.isLoading} variant="compact" rail />
         )}
+        <div className="mt-5 flex justify-center sm:hidden">
+          <Link to="/solutions" className="flex min-h-[48px] items-center gap-2 rounded-full border border-sand-500 bg-cream-50 px-6 text-sm font-semibold uppercase tracking-[0.14em] text-cocoa-900 active:scale-[.97]">
+            View all products
+            <ArrowIcon />
+          </Link>
+        </div>
       </section>
 
-      <section className="container-page pt-[72px]">
-        <div className="grid overflow-hidden rounded-lg border border-sand-400 bg-cream-200 md:grid-cols-2">
-          <img src={ritual.src} alt={ritual.alt} loading="lazy" className="h-full min-h-[300px] w-full object-cover" />
-          <div className="flex flex-col justify-center gap-4 p-8 lg:p-14">
+      <section className="container-page pt-12 md:pt-[72px]">
+        <div className="grid overflow-hidden rounded-2xl border border-sand-400 bg-cream-200 md:grid-cols-2 md:rounded-lg">
+          <img src={ritual.src} alt={ritual.alt} loading="lazy" className="aspect-[16/10] w-full object-cover md:aspect-auto md:h-full md:min-h-[300px]" />
+          <div className="flex flex-col justify-center gap-3.5 p-6 sm:p-8 md:gap-4 lg:p-14">
             <span className="eyebrow">Our Philosophy</span>
-            <h2 className="text-[clamp(30px,3vw,40px)] leading-[1.15]">Conscious. Creative. Caring.</h2>
-            <p className="max-w-[460px] text-[17px]">We source ethically, blend mindfully and create therapies that honour your hair, your wellbeing and our planet.</p>
+            <h2 className="text-[clamp(26px,3vw,40px)] leading-[1.15]">Conscious. Creative. Caring.</h2>
+            <p className="max-w-[460px] text-[15px] leading-relaxed sm:text-[17px]">We source ethically, blend mindfully and create therapies that honour your hair, your wellbeing and our planet.</p>
             <Link to="/about" className={cn(buttonVariants({ variant: "link" }), "gap-3.5 self-start text-[15px]")}>
               Learn More
               <ArrowIcon />
@@ -125,8 +131,8 @@ export default function Home() {
         </div>
       </section>
 
-      <section aria-labelledby="ritual-title" className="container-page pt-8">
-        <div className="rounded-lg border border-sand-400 bg-cream-200 px-5 pb-9 pt-8 lg:px-12">
+      <section aria-labelledby="ritual-title" className="container-page pt-6 md:pt-8">
+        <div className="rounded-2xl border border-sand-400 bg-cream-200 px-5 pb-8 pt-7 md:rounded-lg md:pb-9 md:pt-8 lg:px-12">
           <LineLabel className="mb-7">
             <span id="ritual-title">The Manushyam Ritual</span>
           </LineLabel>

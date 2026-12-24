@@ -90,17 +90,17 @@ const schemas = {
       page,
     })
     .strict(),
-  // Admin → Settings → Integrations: { values: { SHIPROCKET_EMAIL: "…", INDIAPOST_ENABLED: true, … } }.
+  // Admin → Settings → Integrations: { values: { SHIPROCKET_EMAIL: "…", SHIPROCKET_AUTO_PICKUP: true, … } }.
   // Each value is checked against the env schema in Services/integrations.js.
   integrationsUpdate: z
     .object({
       values: z.record(
-        z.string().regex(/^(SHIPROCKET|INDIAPOST)_[A-Z_]{2,40}$/, "Unknown setting"),
+        z.string().regex(/^SHIPROCKET_[A-Z_]{2,40}$/, "Unknown setting"),
         z.union([z.string().max(500), z.boolean(), z.null()])
       ),
     })
     .strict(),
-  integrationProvider: z.object({ provider: z.enum(["shiprocket", "india-post"]) }).strict(),
+  integrationProvider: z.object({ provider: z.enum(["shiprocket"]) }).strict(),
 };
 
 module.exports = { schemas };

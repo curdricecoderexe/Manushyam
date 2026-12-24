@@ -68,7 +68,26 @@ const settingsSchema = new mongoose.Schema(
 
 // Admin-replaceable storefront images. Keys are a fixed list; the storefront falls back to its
 // bundled image for any slot without an override.
-const APPEARANCE_SLOTS = ["authPanel", "homeBestseller", "homeRitual", "aboutHero", "aboutPouch", "aboutLineup", "solutionsKit", "blogHero", "contactHero", "contactPouch"];
+const APPEARANCE_SLOTS = [
+  "logo",
+  "logoLight",
+  "homeHero",
+  "authPanel",
+  "homeBestseller",
+  "homeRitual",
+  "aboutHero",
+  "aboutPouch",
+  "aboutLineup",
+  "solutionsKit",
+  "blogHero",
+  "contactHero",
+  "contactPouch",
+  "notFound",
+  "paymentVisa",
+  "paymentMastercard",
+  "paymentRupay",
+  "paymentUpi",
+];
 
 const appearanceSchema = new mongoose.Schema(
   {

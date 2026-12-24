@@ -1,5 +1,5 @@
 // Holds the validated env for services that need secrets. Set once by createApp().
-// Shiprocket / India Post settings saved in Admin → Settings → Integrations are layered on top
+// Shiprocket settings saved in Admin → Settings → Integrations are layered on top
 // (setOverrides); a saved value wins over the server environment. Services call getEnv() per use,
 // so a change applies to the next request without a restart.
 let base = null;
@@ -36,8 +36,6 @@ function getEnv() {
     return merged;
   }
   const out = { ...env, ...overrides };
-  // The India Post sender PIN follows the Shiprocket pickup PIN unless it was set itself.
-  if (!overrides.INDIAPOST_SENDER_PIN && !env.indiaPostSenderPinSet) out.INDIAPOST_SENDER_PIN = out.SHIPROCKET_PICKUP_PIN;
   merged = Object.freeze(out);
   return merged;
 }

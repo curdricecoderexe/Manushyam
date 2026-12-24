@@ -8,7 +8,7 @@ export const buttonVariants = cva(
       variant: {
         // 1 · Primary gold CTA ("SHOP THERAPY →")
         gold: "bg-grad-gold font-sans font-medium uppercase tracking-[0.16em] text-white shadow-btn hover:text-white hover:brightness-95 active:translate-y-px",
-        // 2 · Gold small ("Shop Men →")
+        // 2 · Gold small ("Shop for Men →")
         goldSm: "bg-gold-700 font-sans font-medium text-white hover:bg-brown-700 hover:text-white",
         // 3 · Brown solid — commerce actions (Add to Cart, Subscribe, Send Message)
         brown: "bg-brown-700 font-serif text-white hover:bg-brown-800 hover:text-white",

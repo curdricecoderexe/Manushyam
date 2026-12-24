@@ -56,7 +56,7 @@ export function OtpStep({ challengeId, email, onVerify, onBack, submitLabel = "V
       </button>
       <IconCircle><Mail className="h-7 w-7" strokeWidth={1.4} /></IconCircle>
       <div>
-        <h1 className="mb-1.5 text-[32px] leading-tight">Check your email</h1>
+        <h1 className="mb-1.5 text-[28px] leading-tight sm:text-[32px]">Check your email</h1>
         <p className="text-ink-500">
           Enter the 6-digit code sent to <strong className="font-medium text-cocoa-900">{email}</strong>. It expires in 10 minutes.
         </p>

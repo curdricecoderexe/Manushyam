@@ -3,7 +3,6 @@ const sr = require("../Services/shiprocket");
 const { applyTracking } = require("../Services/orders");
 const { packagingFor } = require("../Services/packaging");
 const { audit } = require("../Services/audit");
-const { isActive: onIndiaPost } = require("../Services/indiaPost");
 const { getEnv } = require("../Config/runtime");
 const { AppError } = require("../Utils/AppError");
 
@@ -27,12 +26,8 @@ async function loadOrder(id) {
   return order;
 }
 
-// Forward-shipment actions: never act at Shiprocket on a parcel that India Post carries. (Returns may still use Shiprocket.)
-async function loadForward(id) {
-  const order = await loadOrder(id);
-  if (onIndiaPost(order.shipment)) throw new AppError(409, "OTHER_COURIER", "This order ships with India Post. Cancel that booking first to use Shiprocket.");
-  return order;
-}
+// Forward-shipment actions (returns use the same order lookup).
+const loadForward = loadOrder;
 
 const conflict = (code, message) => new AppError(409, code, message);
 const prefixed = (obj, prefix = "shipment.") => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined).map(([k, v]) => [`${prefix}${k}`, v]));

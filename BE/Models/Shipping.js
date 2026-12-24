@@ -54,7 +54,7 @@ boxSizeSchema.methods.toPublic = function toPublic() {
 // Provider auth tokens shared by every API instance (Shiprocket rate-limits logins).
 const providerTokenSchema = new mongoose.Schema({ _id: String, value: { type: String, required: true }, expiresAt: { type: Date, required: true } }, { timestamps: true });
 
-// Shiprocket / India Post settings saved from Admin → Settings → Integrations (`_id: "integrations"`).
+// Shiprocket settings saved from Admin → Settings → Integrations (`_id: "integrations"`).
 // `values` holds plain settings as the strings the env would carry; `secrets` holds AES-GCM sealed
 // values (Utils/secretBox.js). A key missing from both falls back to the server environment.
 const integrationSettingsSchema = new mongoose.Schema(

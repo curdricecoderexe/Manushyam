@@ -40,20 +40,20 @@ function CartLine({ line }) {
     }, { message: `Moved ${line.name} to your wishlist.`, action: { label: "View", to: "/wishlist" } });
 
   return (
-    <li className="flex flex-wrap gap-[18px] rounded-lg border border-sand-400 bg-cream-50 p-4" aria-busy={busy || undefined}>
+    <li className="flex gap-3.5 rounded-2xl border border-sand-400 bg-cream-50 p-3 sm:flex-wrap sm:gap-[18px] sm:rounded-lg sm:p-4" aria-busy={busy || undefined}>
       <Link to={`/solutions/${line.slug}`} className="shrink-0" tabIndex={-1} aria-hidden="true">
-        {line.image && <img src={line.image.url} alt="" className="h-[132px] w-[120px] rounded-[10px] bg-[#F4EADB] object-cover" />}
+        {line.image && <img src={line.image.url} alt="" className="h-[104px] w-[88px] rounded-xl bg-[#F4EADB] object-cover sm:h-[132px] sm:w-[120px] sm:rounded-[10px]" />}
       </Link>
-      <div className="flex min-w-0 flex-[1_1_240px] flex-col gap-1.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-[1_1_240px] sm:gap-1.5">
         <div className="flex items-start justify-between gap-3">
-          <h2 className="text-xl">
+          <h2 className="text-[16px] leading-snug sm:text-xl">
             <Link to={`/solutions/${line.slug}`} className="text-cocoa-900 hover:text-gold-700">
               {line.name}
             </Link>
           </h2>
-          <span className="whitespace-nowrap font-serif text-xl font-bold text-cocoa-900">{formatPaise(line.price * line.qty)}</span>
+          <span className="whitespace-nowrap font-serif text-[17px] font-bold text-cocoa-900 sm:text-xl">{formatPaise(line.price * line.qty)}</span>
         </div>
-        <span className="text-sm text-ink-500">
+        <span className="line-clamp-1 text-[13px] text-ink-500 sm:text-sm">
           {line.variantLabel} · {formatPaise(line.price)} each
         </span>
         {line.inStock ? (
@@ -64,19 +64,21 @@ function CartLine({ line }) {
         ) : (
           <span className="text-[13px] font-medium text-danger-600">Out of stock — remove it or save it for later</span>
         )}
-        <div className="mt-auto flex flex-wrap items-center gap-[18px] pt-2">
+        <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-1.5 sm:gap-[18px] sm:pt-2">
           {line.inStock && (
             <QuantityStepper value={line.qty} max={Math.min(10, line.lowStock ?? 10)} size="sm" label={`Quantity of ${line.name}`} onChange={(q) => act(() => setQty(line.sku, q))} />
           )}
           {isAuthenticated ? (
             <button type="button" disabled={busy} onClick={moveToWishlist} className="flex items-center gap-1.5 py-2 text-sm text-cocoa-900 hover:text-gold-700">
               <PathIcon d={ICONS.heart} size={16} strokeWidth={1.7} className="text-brown-700" />
-              Move to wishlist
+              <span className="sm:hidden">Save</span>
+              <span className="hidden sm:inline">Move to wishlist</span>
             </button>
           ) : (
             <Link to={`/login?next=${encodeURIComponent(location.pathname)}`} className="flex items-center gap-1.5 py-2 text-sm text-cocoa-900 hover:text-gold-700">
               <PathIcon d={ICONS.heart} size={16} strokeWidth={1.7} className="text-brown-700" />
-              Sign in to save for later
+              <span className="sm:hidden">Save</span>
+              <span className="hidden sm:inline">Sign in to save for later</span>
             </Link>
           )}
           <button

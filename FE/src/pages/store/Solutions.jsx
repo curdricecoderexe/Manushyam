@@ -182,7 +182,7 @@ export default function Solutions() {
               <h1 className="font-display text-[clamp(40px,5vw,64px)] leading-[1.05]">{title}</h1>
               <p className="text-[17px]">Ayurvedic therapies crafted with the 5000-year-old KASHAYAM process — for men, for women, and for complete routines.</p>
             </div>
-            <div role="group" aria-label="Quick filter" className="flex flex-wrap gap-2.5">
+            <div role="group" aria-label="Quick filter" className="snap-rail -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:gap-2.5 sm:overflow-visible sm:px-0">
               {CHIPS.map(([key, label, isOn]) => {
                 const on = isOn(filters);
                 return (
@@ -191,7 +191,7 @@ export default function Solutions() {
                     type="button"
                     aria-pressed={on}
                     onClick={() => pickChip(key)}
-                    className={cn("min-h-[44px] rounded-md border px-5 font-serif text-[15px]", on ? "border-brown-700 bg-brown-700 text-white" : "border-sand-500 bg-cream-50 text-cocoa-900 hover:border-gold-600")}
+                    className={cn("min-h-[44px] shrink-0 rounded-full border px-5 font-serif text-[15px] transition active:scale-[.97] sm:rounded-md", on ? "border-brown-700 bg-brown-700 text-white" : "border-sand-500 bg-cream-50 text-cocoa-900 hover:border-gold-600")}
                   >
                     {label}
                   </button>

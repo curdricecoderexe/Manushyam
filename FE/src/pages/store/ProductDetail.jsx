@@ -97,6 +97,12 @@ export default function ProductDetail() {
     if (data?.product) recordView(data.product.slug);
   }, [data?.product]);
 
+  // The phone buy bar is fixed above the tab bar: lift the WhatsApp/chat tabs above it.
+  useEffect(() => {
+    document.documentElement.classList.add("has-buybar");
+    return () => document.documentElement.classList.remove("has-buybar");
+  }, []);
+
   useEffect(() => {
     if (!added) return undefined;
     const t = setTimeout(() => setAdded(false), 2000);

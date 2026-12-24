@@ -13,7 +13,6 @@ const { assertTransition, canTransition, SHIPPING_LINE } = require("./orderState
 const { razorpayConfigured, createRazorpayOrder, refundPayment, fetchPayment, fetchOrderPayments, capturePayment } = require("./razorpay");
 const { notifyStaff } = require("./notifications");
 const { shiprocketConfigured, createShipment, cancelShipment, mapShipmentStatus, shipmentAlert, courierRates } = require("./shiprocket");
-const indiaPost = require("./indiaPost");
 const { packagingFor } = require("./packaging");
 const { nextInvoiceNumber } = require("./invoice");
 // Email + in-app notification for each order change.
@@ -31,7 +30,6 @@ const IDEMPOTENCY_TTL_MS = 24 * 3600 * 1000;
 const RECONCILE_GRACE_MS = 30 * 60 * 1000;
 
 const rupees = (paise) => `₹${(paise / 100).toLocaleString("en-IN")}`;
-
 
 // Short, unambiguous and hard to guess: MM261004-7KQ2X.
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -528,7 +526,6 @@ async function cancelOrder(order, { source, by, reason }) {
   });
   if (!wasAwaiting) emails.orderCancelled(cancelled);
   if (order.shipment?.shiprocketOrderId) await cancelBookedShipment(cancelled);
-  if (indiaPost.isActive(order.shipment)) await stopIndiaPostParcel(cancelled);
   if (paid) {
     const settings = await getPaymentSettings();
     const autoOn = settings.autoRefundOnCancel ?? getEnv().RAZORPAY_AUTO_REFUND_ON_CANCEL !== false;
@@ -590,15 +587,12 @@ async function remindInstantOrders(now = new Date(), { leadMs = 45 * 60 * 1000 }
 
 // --- Fulfilment (staff/admin and courier updates) --------------------------------------------
 
-async function advanceOrder(order, to, { source, by, note, shipment, boxId, partner, articleNumber }) {
+async function advanceOrder(order, to, { source, by, note, shipment, boxId, partner }) {
   if (to === "cancelled") return cancelOrder(order, { source, by, reason: note || "Cancelled by Manushyam" });
   if (to === "refunded") throw AppError.badRequest("Use the refund action to refund an order.");
   assertTransition(order.status, to);
   // Reject an unknown box before the order moves to "packed".
   if (to === "packed" && boxId) await packagingFor(order.items, { boxId });
-  const viaIndiaPost = to === "packed" && shipsWithIndiaPost(order, partner);
-  if (viaIndiaPost) await indiaPost.assertBookable(order, articleNumber);
-  else if (to === "packed" && partner && indiaPost.isActive(order.shipment)) throw new AppError(409, "OTHER_COURIER", "This order is booked with India Post. Cancel that booking first.");
 
   const set = { status: to };
   if (to === "delivered") set.deliveredAt = new Date();
@@ -616,7 +610,6 @@ async function advanceOrder(order, to, { source, by, note, shipment, boxId, part
   const updated = await Order.findOneAndUpdate({ _id: order._id, status: order.status }, { $set: set, $push: { history: { status: to, at: new Date(), source, by, note } } }, { new: true });
   if (!updated) throw new AppError(409, "ORDER_CHANGED", "This order was just updated. Please refresh and try again.");
 
-  if (viaIndiaPost) return bookIndiaPost(updated, { boxId, articleNumber, by });
   if (to === "packed" && partner !== "manual" && !local && shiprocketConfigured()) return bookShipment(updated, { boxId });
   if (to === "shipped") emails.orderShipped(updated);
   if (to === "out_for_delivery") emails.orderOutForDelivery(updated);
@@ -629,60 +622,6 @@ function isLocalDelivery(order, partner) {
   if (partner) return partner === "local";
   if (order.shipment?.partner === "local") return true;
   return order.delivery?.method === "instant" && !order.shipment?.awb && !order.shipment?.shipmentId;
-}
-
-// Already booked there, chosen by staff, or quoted at checkout because no other courier serves the PIN code.
-function shipsWithIndiaPost(order, partner) {
-  if (partner) return partner === "india_post";
-  if (indiaPost.isActive(order.shipment)) return true;
-  if (order.delivery?.method === "instant") return false;
-  return indiaPost.indiaPostEnabled() && order.delivery?.courier === indiaPost.COURIER && !order.shipment?.awb && !order.shipment?.shipmentId;
-}
-
-// Left over from a booking that was cancelled; cleared when the order is booked again.
-const STALE_BOOKING = ["shiprocketOrderId", "shipmentId", "courierId", "labelUrl", "manifestUrl", "invoiceUrl", "pushedAt", "pickupScheduledAt", "pickupDate", "warning", "cancelledAt", "alert", "lastStatus", "ndr", "manifestedAt"];
-
-// Gives the parcel an article number, then (contract customers) sends the booking to India Post. The
-// number is saved first, so a failed upload is retried with the same number and never books twice.
-async function bookIndiaPost(order, { boxId, articleNumber, by } = {}) {
-  const log = (ok, note) => ({ "shipment.log": { at: new Date(), action: "indiapost_book", ok, note: String(note).slice(0, 300), by } });
-  let current = order;
-  try {
-    if (!indiaPost.isActive(order.shipment)) {
-      const packaging = await packagingFor(order.items, { boxId });
-      const awb = articleNumber ?? (await indiaPost.nextArticleNumber());
-      const fields = { partner: "india_post", service: getEnv().INDIAPOST_SERVICE, awb, courier: indiaPost.COURIER, trackingUrl: indiaPost.TRACKING_URL, box: packaging.box, weightGrams: packaging.weightGrams, volumetricWeightGrams: packaging.volumetricWeightGrams, bookedAt: new Date(), error: null };
-      // Only if nobody booked the order in the meantime.
-      const free = { $or: [{ "shipment.awb": null, "shipment.shipmentId": null }, { "shipment.cancelledAt": { $ne: null } }] };
-      current = await Order.findOneAndUpdate(
-        { _id: order._id, status: order.status, ...free },
-        { $set: Object.fromEntries(Object.entries(fields).map(([k, v]) => [`shipment.${k}`, v])), $unset: Object.fromEntries(STALE_BOOKING.map((k) => [`shipment.${k}`, 1])), $push: log(true, `Article ${awb} · ${packaging.box.name}`) },
-        { new: true }
-      );
-      if (!current) throw new AppError(409, "ORDER_CHANGED", "This order was just updated. Please refresh and try again.");
-    }
-    if (indiaPost.indiaPostApiConfigured() && !current.shipment.manifestedAt) {
-      await indiaPost.uploadBooking(current);
-      await Order.updateOne({ _id: order._id }, { $set: { "shipment.manifestedAt": new Date(), "shipment.error": null }, $push: log(true, "Booking sent to India Post") });
-    }
-  } catch (err) {
-    logger.error({ err: err.message, orderNumber: order.orderNumber }, "India Post booking failed");
-    const message = err.expose ? String(err.message).slice(0, 300) : "India Post booking failed";
-    await Order.updateOne({ _id: order._id }, { $set: { "shipment.error": message }, $push: log(false, message) });
-  }
-  return Order.findById(order._id);
-}
-
-// Cancelling a packed order: India Post has no cancel call, so the team is told to hold the parcel back.
-async function stopIndiaPostParcel(order) {
-  await Order.updateOne({ _id: order._id }, { $set: { "shipment.cancelledAt": new Date() } });
-  notifyStaff({ type: "order", title: `Don’t hand over ${order.orderNumber} to India Post`, body: `The order was cancelled. Keep back article ${order.shipment.awb}${order.shipment.manifestedAt ? " and tell the booking office" : ""}.`, link: `/admin/orders?q=${order.orderNumber}` });
-}
-
-// One entry of India Post's "latest event" file.
-function applyIndiaPostEvent(order, event) {
-  const { target, alert } = indiaPost.mapEvent(event.code);
-  return applyTracking(order, { status: event.status, events: [{ at: event.at, status: event.status, location: event.location, activity: event.activity }], target, alert, source: "india_post" });
 }
 
 // Creates the Shiprocket shipment in the chosen (or suggested) box. Every finished step is saved as
@@ -742,7 +681,7 @@ async function cancelBookedShipment(order) {
 }
 
 // A courier status update (webhook or hourly sync). Events are merged; status only moves forward.
-// `target` / `alert` are worked out from Shiprocket's wording unless the caller (India Post) passes its own.
+// `target` / `alert` are worked out from Shiprocket's wording unless the caller passes its own.
 async function applyTracking(order, { status, events = [], trackingUrl, target = mapShipmentStatus(status), alert = shipmentAlert(status), source = "shiprocket" }) {
   const known = new Set((order.shipment?.events ?? []).map((e) => `${new Date(e.at).getTime()}|${e.activity}`));
   const fresh = events.filter((e) => !known.has(`${new Date(e.at).getTime()}|${e.activity}`));
@@ -850,8 +789,6 @@ module.exports = {
   remindInstantOrders,
   advanceOrder,
   bookShipment,
-  bookIndiaPost,
-  applyIndiaPostEvent,
   applyTracking,
   refundOrder,
   finaliseRefund,

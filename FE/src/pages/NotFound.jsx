@@ -1,9 +1,10 @@
 import { Link } from "react-router";
-import jutePouch from "../assets/content/jute-pouch.jpg";
+import { useAppearance } from "../lib/appearance";
 import { Button, ArrowIcon } from "../components/ui/button";
 import { Seo } from "../components/Seo";
 
 export default function NotFound() {
+  const jutePouch = useAppearance("notFound").src;
   return (
     <div className="container-page grid items-center gap-12 py-16 md:grid-cols-2 md:py-24">
       <Seo title="Page not found" noindex />

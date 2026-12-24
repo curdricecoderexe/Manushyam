@@ -6,7 +6,7 @@ const { seal, open } = require("../Utils/secretBox");
 const { AppError } = require("../Utils/AppError");
 const { logger } = require("../Utils/logger");
 
-// Shiprocket and India Post settings, editable from Admin → Settings → Integrations.
+// Shiprocket settings, editable from Admin → Settings → Integrations.
 // A saved value wins over the server environment; clearing it falls back to the environment again.
 // Secrets are sealed with AES-256-GCM and never sent back to the browser.
 
@@ -21,17 +21,6 @@ const FIELDS = [
   { key: "SHIPROCKET_COURIER_ID", group: "shiprocket", label: "Default courier ID", type: "number", optional: true, help: "Optional. Empty = Shiprocket’s recommended courier." },
   { key: "SHIPROCKET_EXPRESS_COURIER_ID", group: "shiprocket", label: "Express courier ID", type: "number", optional: true, help: "Optional. Empty = the fastest air courier for each Express order." },
   { key: "SHIPROCKET_AUTO_PICKUP", group: "shiprocket", label: "Request pickup automatically", type: "boolean", help: "Schedule the courier pickup as soon as an AWB is assigned." },
-  // --- India Post ---
-  { key: "INDIAPOST_ENABLED", group: "indiaPost", label: "Use India Post", type: "boolean", help: "Adds India Post to the order panel and serves PIN codes Shiprocket’s couriers don’t reach." },
-  { key: "INDIAPOST_SERVICE", group: "indiaPost", label: "Service", type: "select", options: [{ value: "SP", label: "Speed Post" }, { value: "BP", label: "Business Parcel" }] },
-  { key: "INDIAPOST_SERIES", group: "indiaPost", label: "Article number series", type: "text", optional: true, help: "The range India Post allotted, e.g. EK10000000-EK10000999. Empty = staff type or scan each number." },
-  { key: "INDIAPOST_SENDER_PIN", group: "indiaPost", label: "Sender PIN code", type: "pincode", optional: true, help: "Printed on labels. Empty = the Shiprocket pickup PIN." },
-  { key: "INDIAPOST_SENDER_PHONE", group: "indiaPost", label: "Sender phone", type: "text", optional: true },
-  { key: "INDIAPOST_CUSTOMER_ID", group: "indiaPost", label: "Customer ID", type: "text", optional: true, help: "10 digits. Contract customers only: enables booking upload, tracking and rates (India Post must whitelist this server’s IP)." },
-  { key: "INDIAPOST_CONTRACT_NO", group: "indiaPost", label: "Contract number", type: "text", optional: true },
-  { key: "INDIAPOST_BOOKING_OFFICE_ID", group: "indiaPost", label: "Booking office ID", type: "text", optional: true },
-  { key: "INDIAPOST_API_URL", group: "indiaPost", label: "Bulk customer API URL", type: "url", advanced: true },
-  { key: "INDIAPOST_TARIFF_URL", group: "indiaPost", label: "Tariff API URL", type: "url", advanced: true },
 ];
 const BY_KEY = new Map(FIELDS.map((f) => [f.key, f]));
 const SHIPROCKET_LOGIN_KEYS = ["SHIPROCKET_EMAIL", "SHIPROCKET_PASSWORD"];
@@ -128,12 +117,10 @@ async function integrationView() {
     };
   });
   const { shiprocketConfigured } = require("./shiprocket");
-  const { indiaPostStatus } = require("./indiaPost");
   return {
     fields,
     status: {
       shiprocket: { configured: shiprocketConfigured(env), webhook: Boolean(env.SHIPROCKET_WEBHOOK_TOKEN) },
-      indiaPost: indiaPostStatus(env),
     },
     encryption: { dedicatedKey: Boolean(base.SETTINGS_ENCRYPTION_KEY) },
     updatedAt: doc?.updatedAt ?? null,
@@ -214,17 +201,6 @@ async function testShiprocket() {
   };
 }
 
-async function testIndiaPost() {
-  const ip = require("./indiaPost");
-  const env = getEnv();
-  if (!ip.indiaPostEnabled(env)) throw new AppError(409, "NOT_CONFIGURED", "Turn on “Use India Post” first.");
-  if (!ip.indiaPostApiConfigured(env)) {
-    return { ok: true, message: "India Post is on without the contract API: staff enter article numbers and update the status by hand.", api: false };
-  }
-  const quote = await ip.tariff({ pincode: env.INDIAPOST_SENDER_PIN, weightGrams: 500, box: { lengthCm: 20, breadthCm: 15, heightCm: 10 } });
-  return { ok: true, message: `Connected to India Post (sample 500 g local tariff ₹${(quote.amount / 100).toFixed(2)}).`, api: true };
-}
-
 module.exports = {
   FIELDS,
   loadIntegrationOverrides,
@@ -233,6 +209,5 @@ module.exports = {
   integrationView,
   updateIntegrations,
   testShiprocket,
-  testIndiaPost,
   newWebhookToken,
 };

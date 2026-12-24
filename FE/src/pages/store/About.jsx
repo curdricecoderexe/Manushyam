@@ -29,11 +29,11 @@ export default function About() {
             </p>
             <div className="mt-1.5 flex flex-wrap justify-center gap-3.5">
               <Link to="/solutions?for=men" className={buttonVariants({ variant: "goldSm" })}>
-                Shop Men
+                Shop for Men
                 <ArrowIcon />
               </Link>
               <Link to="/solutions?for=women" className={buttonVariants({ variant: "goldSm" })}>
-                Shop Women
+                Shop for Women
                 <ArrowIcon />
               </Link>
             </div>

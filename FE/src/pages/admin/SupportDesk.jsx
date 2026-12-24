@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { motion } from "motion/react";
-import { ArrowLeft, MessagesSquare, Send, UserRound } from "lucide-react";
+import { ArrowLeft, Check, CircleCheckBig, Clock3, Lock, MessageCircle, MessagesSquare, Package, PanelRight, Search, SendHorizontal } from "lucide-react";
 import { Seo } from "../../components/Seo";
-import { StatusPill } from "../../components/ui/primitives";
-import { Button } from "../../components/ui/button";
 import { Dialog } from "../../components/ui/Dialog";
 import { ChatCustomerPanel } from "../../components/admin/ChatCustomerPanel";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
@@ -12,11 +10,57 @@ import { useAuth } from "../../auth/context";
 import { useRealtime, useSocketEvent } from "../../realtime/context";
 import { api } from "../../lib/api";
 import { newClientId } from "../../lib/chat";
-import { formatDateTime } from "../../lib/orders";
 import { cn } from "../../lib/cn";
 
-const TONE = { pending: "amber", active: "green", closed: "grey" };
 const LABEL = { pending: "Waiting", active: "Active", closed: "Closed" };
+const STATUS_DOT = { pending: "bg-amber-500", active: "bg-[#25d366]", closed: "bg-ink-500/50" };
+
+// WhatsApp-style palette, scoped to this screen.
+const WA = {
+  accent: "bg-[#00a884] hover:bg-[#008f6f]",
+  bar: "bg-[#f0f2f5]",
+  out: "bg-[#d9fdd3]",
+};
+const AVATAR_TONES = ["bg-[#dfe5e7] text-[#54656f]", "bg-[#fde2c8] text-[#9a4f12]", "bg-[#d5ecf9] text-[#1b6a96]", "bg-[#e1f3d8] text-[#2e7d32]", "bg-[#f3dbe8] text-[#9c2b62]", "bg-[#ece2fb] text-[#5b37a8]"];
+const toneFor = (name = "") => AVATAR_TONES[[...name].reduce((a, ch) => a + ch.charCodeAt(0), 0) % AVATAR_TONES.length];
+const initials = (name = "Customer") =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("");
+
+function Avatar({ name, size = "md" }) {
+  return (
+    <span className={cn("flex shrink-0 items-center justify-center rounded-full font-semibold", size === "lg" ? "h-12 w-12 text-sm" : "h-10 w-10 text-[13px]", toneFor(name))} aria-hidden="true">
+      {initials(name)}
+    </span>
+  );
+}
+
+const sameDay = (a, b) => a.toDateString() === b.toDateString();
+function dayLabel(iso) {
+  const d = new Date(iso);
+  const now = new Date();
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (sameDay(d, now)) return "Today";
+  if (sameDay(d, yesterday)) return "Yesterday";
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+}
+const clock = (iso) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+// List timestamps: time today, "Yesterday", weekday this week, else the date.
+function listTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const now = new Date();
+  const days = Math.floor((new Date(now.toDateString()) - new Date(d.toDateString())) / 86400000);
+  if (days === 0) return clock(iso);
+  if (days === 1) return "Yesterday";
+  if (days < 7) return d.toLocaleDateString("en-IN", { weekday: "short" });
+  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "2-digit", year: "2-digit" });
+}
 
 function useDeskLists(isAdmin) {
   const [lists, setLists] = useState({ queue: [], mine: [], all: [], loaded: false });
@@ -51,33 +95,51 @@ function useDeskLists(isAdmin) {
 }
 
 function ChatList({ chats, selectedId, onSelect, empty }) {
-  if (!chats.length) return <p className="p-4 text-sm text-ink-500">{empty}</p>;
+  if (!chats.length)
+    return (
+      <div className="flex flex-col items-center gap-3 px-8 py-14 text-center">
+        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#f0f2f5] text-[#54656f]">
+          <MessageCircle className="h-6 w-6" aria-hidden="true" />
+        </span>
+        <p className="text-sm text-[#667781]">{empty}</p>
+      </div>
+    );
   return (
-    <ul className="flex flex-col gap-0.5 p-2">
-      {chats.map((c) => (
-        <li key={c.id}>
-          <button type="button" onClick={() => onSelect(c.id)} aria-current={c.id === selectedId ? "true" : undefined} className={cn("relative flex w-full gap-3 rounded-xl px-3 py-3 text-left transition-colors hover:bg-panel-muted", c.id === selectedId && "bg-gold-100 hover:bg-gold-100")}>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gold-100 text-xs font-semibold text-gold-700" aria-hidden="true">
-              {(c.customer?.name ?? "C").slice(0, 1).toUpperCase()}
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="flex items-center justify-between gap-2">
-                <span className="truncate font-medium text-cocoa-900">{c.customer?.name ?? "Customer"}</span>
-                {c.unread > 0 ? (
-                  <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-danger-600 px-1 text-[11px] font-semibold text-white">
-                    {c.unread}
-                    <span className="sr-only"> unread</span>
-                  </span>
-                ) : (
-                  <StatusPill tone={TONE[c.status]}>{LABEL[c.status]}</StatusPill>
-                )}
+    <ul>
+      {chats.map((c) => {
+        const name = c.customer?.name ?? "Customer";
+        const active = c.id === selectedId;
+        return (
+          <li key={c.id}>
+            <button type="button" onClick={() => onSelect(c.id)} aria-current={active ? "true" : undefined} className={cn("group flex w-full items-center gap-3 pl-3 text-left transition-colors", active ? "bg-[#f0f2f5]" : "hover:bg-[#f5f6f6]")}>
+              <span className="relative">
+                <Avatar name={name} size="lg" />
+                <span className={cn("absolute bottom-0 right-0 h-3 w-3 rounded-full ring-2 ring-white", STATUS_DOT[c.status])} title={LABEL[c.status]} />
               </span>
-              <span className="truncate text-xs text-ink-500">{c.lastMessagePreview || "No messages yet"}</span>
-              <span className="text-[11px] text-ink-500">{formatDateTime(c.lastMessageAt)}</span>
-            </span>
-          </button>
-        </li>
-      ))}
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5 border-b border-[#e9edef] py-3 pr-3 group-last:border-transparent">
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="truncate text-[15px] text-[#111b21]">{name}</span>
+                  <span className={cn("shrink-0 text-xs", c.unread > 0 ? "font-medium text-[#00a884]" : "text-[#667781]")}>{listTime(c.lastMessageAt)}</span>
+                </span>
+                <span className="flex items-center justify-between gap-2">
+                  <span className="truncate text-[13px] text-[#667781]">
+                    {c.orderNumber && <span className="mr-1 font-medium text-[#54656f]">#{c.orderNumber} ·</span>}
+                    {c.lastMessagePreview || "No messages yet"}
+                  </span>
+                  {c.unread > 0 ? (
+                    <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#25d366] px-1.5 text-[11px] font-semibold text-white">
+                      {c.unread}
+                      <span className="sr-only"> unread</span>
+                    </span>
+                  ) : (
+                    c.status === "pending" && <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">Waiting</span>
+                  )}
+                </span>
+              </span>
+            </button>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -183,104 +245,156 @@ function Thread({ chatId, me, onChanged, onBack, customerOpen, onToggleCustomer 
   }
 
   if (error && !chat) return <p className="p-6 text-danger-600">{error}</p>;
-  if (!chat) return <p className="p-6 text-sm text-ink-500">Loading conversation…</p>;
+  if (!chat) return <div className="h-full bg-[#efeae2]" aria-busy="true" />;
   const mineActive = chat.status === "active" && (chat.assignedToId === me.id || me.role === "admin");
+  const name = chat.customer?.name ?? "Customer";
+  const subtitle = customerTyping ? "typing…" : [LABEL[chat.status] + (chat.agent && chat.status === "active" ? ` · with ${chat.assignedToId === me.id ? "you" : chat.agent.name}` : ""), chat.customer?.phone && `+91 ${chat.customer.phone}`].filter(Boolean).join(" · ");
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-sand-400/70 px-4 py-4 sm:px-5">
-        <div className="flex min-w-0 items-start gap-2">
-          <button type="button" onClick={onBack} aria-label="Back to conversations" className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-cocoa-900 hover:bg-cream-100 md:hidden">
-            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-          </button>
-          <div className="min-w-0">
-            <h2 className="text-lg text-cocoa-900">{chat.customer?.name ?? "Customer"}</h2>
-            <p className="text-sm text-ink-500">
-              {chat.customer?.email}
-              {chat.customer?.phone && ` · +91 ${chat.customer.phone}`}
-            </p>
-            {chat.orderNumber && (
-              <Link to={`/admin/orders?q=${chat.orderNumber}`} className="text-sm font-semibold text-gold-700">
-                Order {chat.orderNumber}
-              </Link>
-            )}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {chat.customer && (
-            <Button size="sm" variant="outline" onClick={onToggleCustomer} aria-pressed={customerOpen}>
-              <UserRound className="h-4 w-4" aria-hidden="true" />
-              Customer details
-            </Button>
+      <header className={cn("flex h-[60px] shrink-0 items-center gap-3 border-b border-[#e9edef] px-3 sm:px-4", WA.bar)}>
+        <button type="button" onClick={onBack} aria-label="Back to conversations" className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#54656f] hover:bg-black/5 md:hidden">
+          <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+        </button>
+        <button type="button" onClick={chat.customer ? onToggleCustomer : undefined} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={chat.customer ? `${name} — customer details` : name}>
+          <Avatar name={name} />
+          <span className="min-w-0">
+            <span className="block truncate text-[15px] font-medium text-[#111b21]">{name}</span>
+            <span className={cn("block truncate text-xs", customerTyping ? "text-[#00a884]" : "text-[#667781]")}>{subtitle}</span>
+          </span>
+        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {chat.orderNumber && (
+            <Link to={`/admin/orders?q=${chat.orderNumber}`} className="hidden items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-medium text-[#111b21] ring-1 ring-[#e9edef] hover:bg-[#f5f6f6] sm:flex">
+              <Package className="h-3.5 w-3.5 text-[#54656f]" aria-hidden="true" />#{chat.orderNumber}
+            </Link>
           )}
-          <StatusPill tone={TONE[chat.status]}>
-            {LABEL[chat.status]}
-            {chat.agent && chat.status === "active" ? ` · ${chat.agent.name}` : ""}
-          </StatusPill>
           {chat.status === "pending" && (
-            <Button size="sm" variant="green" onClick={() => act("accept")}>
-              Accept
-            </Button>
+            <button type="button" onClick={() => act("accept")} className={cn("flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-white transition", WA.accent)}>
+              <Check className="h-4 w-4" aria-hidden="true" /> Accept
+            </button>
           )}
           {mineActive && (
-            <Button size="sm" variant="outline" onClick={() => act("close")}>
-              Close chat
-            </Button>
+            <button type="button" onClick={() => act("close")} className="flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-[#54656f] ring-1 ring-[#d1d7db] transition hover:bg-white">
+              <CircleCheckBig className="h-4 w-4" aria-hidden="true" /> <span className="hidden sm:inline">Resolve</span>
+            </button>
+          )}
+          {chat.customer && (
+            <button type="button" onClick={onToggleCustomer} aria-pressed={customerOpen} aria-label="Customer details" title="Customer details" className={cn("flex h-9 w-9 items-center justify-center rounded-full text-[#54656f] transition hover:bg-black/5", customerOpen && "bg-black/[.07]")}>
+              <PanelRight className="h-[18px] w-[18px]" aria-hidden="true" />
+            </button>
           )}
         </div>
       </header>
-      <ol ref={list} aria-label="Conversation" aria-live="polite" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-panel-muted px-4 py-4 sm:px-5">
-        {messages.map((m) =>
-          m.senderRole === "system" ? (
-            <li key={m.id} className="mx-auto text-center text-xs text-ink-500">
-              {m.body}
+
+      <ol ref={list} aria-label="Conversation" aria-live="polite" className="wa-wallpaper flex min-h-0 flex-1 flex-col overflow-y-auto px-[4%] py-4 sm:px-[6%]">
+        {messages.map((m, i) => {
+          const prev = messages[i - 1];
+          const newDay = !prev || !sameDay(new Date(prev.createdAt), new Date(m.createdAt));
+          const outgoing = m.senderRole !== "customer";
+          const firstOfGroup = newDay || !prev || prev.senderRole === "system" || (prev.senderRole === "customer") !== !outgoing || prev.senderId !== m.senderId;
+          const day = newDay && (
+            <li key={`d-${m.id}`} className="sticky top-0 z-[1] my-2 self-center rounded-lg bg-white/95 px-3 py-1 text-[12px] text-[#54656f] shadow-[0_1px_0.5px_rgba(11,20,26,.13)]">
+              {dayLabel(m.createdAt)}
             </li>
-          ) : (
-            <motion.li key={m.id} initial={{ opacity: 0, y: 8, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.25 }} className={cn("flex max-w-[85%] flex-col gap-0.5 sm:max-w-[75%]", m.senderRole === "customer" ? "items-start self-start" : "items-end self-end")}>
-              <span className="px-1 text-[11px] text-ink-500">{m.senderRole === "customer" ? (chat.customer?.name ?? "Customer") : m.senderId === me.id ? "You" : m.senderName}</span>
-              <span className={cn("whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-sm", m.senderRole === "customer" ? "rounded-bl-md border border-sand-400/70 bg-white text-cocoa-900 shadow-[0_1px_2px_rgba(20,13,7,0.04)]" : "rounded-br-md bg-leaf-800 text-white", m.pending && "opacity-70")}>
+          );
+          if (m.senderRole === "system")
+            return [
+              day,
+              <li key={m.id} className="my-1.5 max-w-[85%] self-center rounded-lg bg-[#fff5c4] px-3 py-1.5 text-center text-[12px] text-[#54656f] shadow-[0_1px_0.5px_rgba(11,20,26,.13)]">
                 {m.body}
-              </span>
-              <span className="px-1 text-[10px] text-ink-500">{formatDateTime(m.createdAt)}</span>
-            </motion.li>
-          )
+              </li>,
+            ];
+          const showName = firstOfGroup && outgoing && m.senderId !== me.id && m.senderName;
+          return [
+            day,
+            <motion.li key={m.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }} className={cn("flex", outgoing ? "justify-end" : "justify-start", firstOfGroup ? "mt-2.5" : "mt-0.5")}>
+              <div
+                className={cn(
+                  "relative max-w-[85%] rounded-lg px-2.5 pb-1.5 pt-1.5 text-[14.2px] leading-[19px] text-[#111b21] shadow-[0_1px_0.5px_rgba(11,20,26,.13)] sm:max-w-[65%]",
+                  outgoing ? WA.out : "bg-white",
+                  firstOfGroup && (outgoing ? "rounded-tr-none" : "rounded-tl-none"),
+                  m.pending && "opacity-80"
+                )}
+              >
+                {firstOfGroup && (
+                  <svg viewBox="0 0 8 13" className={cn("absolute top-0 h-[13px] w-2", outgoing ? "-right-2 text-[#d9fdd3]" : "-left-2 -scale-x-100 text-white")} aria-hidden="true">
+                    <path fill="currentColor" d="M0 0h8L1.5 9.2C.9 10 0 9.6 0 8.6z" />
+                  </svg>
+                )}
+                {showName && <span className="block pb-0.5 text-[12.5px] font-medium text-[#06cf9c]">{m.senderName}</span>}
+                <span className="whitespace-pre-wrap break-words">{m.body}</span>
+                <span className="float-right ml-2 mt-1.5 flex translate-y-1 items-center gap-1 text-[11px] leading-none text-[#667781]">
+                  {clock(m.createdAt)}
+                  {outgoing && (m.pending ? <Clock3 className="h-3 w-3" aria-label="Sending" /> : <Check className="h-3.5 w-3.5" aria-label="Sent" />)}
+                </span>
+              </div>
+            </motion.li>,
+          ];
+        })}
+        {customerTyping && (
+          <li className="mt-2.5 flex justify-start">
+            <span className="flex items-center gap-1 rounded-lg rounded-tl-none bg-white px-3.5 py-3 shadow-[0_1px_0.5px_rgba(11,20,26,.13)]" aria-label={`${name} is typing`}>
+              {[0, 1, 2].map((d) => (
+                <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#8696a0]" style={{ animationDelay: `${d * 150}ms` }} />
+              ))}
+            </span>
+          </li>
         )}
-        {customerTyping && <li className="self-start text-xs text-ink-500">Customer is typing…</li>}
       </ol>
+
       {error && (
-        <p role="alert" className="border-t border-sand-400 bg-danger-50 px-5 py-2 text-sm text-danger-600">
+        <p role="alert" className="bg-danger-50 px-5 py-2 text-sm text-danger-600">
           {error}
         </p>
       )}
       {mineActive ? (
-        <form onSubmit={send} className="flex items-end gap-2 border-t border-sand-400/70 bg-white p-3">
+        <form onSubmit={send} className={cn("flex shrink-0 items-end gap-2 px-3 py-2.5 sm:px-4", WA.bar)}>
           <label htmlFor="desk-reply" className="sr-only">
             Reply
           </label>
           <textarea
             id="desk-reply"
-            rows={2}
+            rows={1}
             maxLength={2000}
             value={draft}
             onChange={(e) => {
               setDraft(e.target.value);
+              e.target.style.height = "auto";
+              e.target.style.height = `${Math.min(e.target.scrollHeight, 140)}px`;
               if (socket && connected) socket.emit("chat:typing", { chatId }, () => {});
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
+                e.currentTarget.style.height = "auto";
                 send();
               }
             }}
-            placeholder="Type a reply… (Enter to send, Shift+Enter for a new line)"
-            className="min-h-11 min-w-0 flex-1 resize-none rounded-md border border-sand-400 bg-white px-3 py-2 text-sm focus:outline-none"
+            placeholder="Type a message"
+            className="max-h-[140px] min-h-[42px] min-w-0 flex-1 resize-none rounded-[21px] border-0 bg-white px-4 py-[11px] text-[15px] leading-5 text-[#111b21] placeholder:text-[#8696a0] focus:outline-none focus:ring-0"
           />
-          <button type="submit" aria-label="Send reply" disabled={!draft.trim()} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-leaf-800 text-white shadow-[0_2px_6px_-2px_rgba(22,74,43,0.5)] transition-transform hover:bg-leaf-900 active:scale-95 disabled:opacity-45">
-            <Send className="h-4 w-4" aria-hidden="true" />
+          <button type="submit" aria-label="Send reply" disabled={!draft.trim()} className={cn("flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full text-white transition active:scale-95 disabled:bg-[#8696a0] disabled:opacity-60", WA.accent)}>
+            <SendHorizontal className="h-5 w-5" aria-hidden="true" />
           </button>
         </form>
       ) : (
-        <p className="border-t border-sand-400 px-5 py-3 text-sm text-ink-500">{chat.status === "pending" ? "Accept this conversation to reply." : chat.status === "closed" ? "This conversation is closed." : "Assigned to another team member."}</p>
+        <div className={cn("flex shrink-0 items-center justify-center gap-3 px-4 py-3 text-sm text-[#54656f]", WA.bar)}>
+          {chat.status === "pending" ? (
+            <>
+              <span>{name} is waiting for a reply.</span>
+              <button type="button" onClick={() => act("accept")} className={cn("rounded-full px-4 py-1.5 font-medium text-white", WA.accent)}>
+                Accept chat
+              </button>
+            </>
+          ) : chat.status === "closed" ? (
+            <span className="flex items-center gap-2">
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" /> This conversation is resolved.
+            </span>
+          ) : (
+            <span>Assigned to {chat.agent?.name ?? "another team member"}.</span>
+          )}
+        </div>
       )}
     </div>
   );
@@ -324,45 +438,64 @@ export default function SupportDesk() {
   ];
   const current = tabs.find((t) => t.id === tab) ?? tabs[0];
 
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const visible = needle ? current.chats.filter((c) => [c.customer?.name, c.customer?.email, c.orderNumber, c.lastMessagePreview].some((v) => v && String(v).toLowerCase().includes(needle))) : current.chats;
+  const waiting = lists.queue.length;
+
   return (
-    <div className="mx-auto flex h-[calc(100dvh-var(--admin-topbar))] w-full max-w-[1440px] flex-col px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
+    <div className="mx-auto flex h-[calc(100dvh-var(--admin-topbar))] w-full max-w-[1600px] flex-col p-0 sm:p-4 lg:p-5">
       <Seo title="Support desk" noindex />
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[clamp(24px,2.4vw,30px)] leading-tight">Support desk</h1>
-        <span className={cn("flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ring-inset", connected ? "bg-leaf-50 text-leaf-800 ring-leaf-800/15" : "bg-white text-ink-500 ring-sand-400")}>
-          <span className="relative flex h-2 w-2" aria-hidden="true">
-            {connected && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-leaf-800 opacity-50" />}
-            <span className={cn("relative h-2 w-2 rounded-full", connected ? "bg-leaf-800" : "bg-sand-500")} />
-          </span>
-          {connected ? "Live" : "Connecting…"}
-        </span>
-      </div>
       {error && (
         <p role="alert" className="mb-3 rounded-md bg-danger-50 px-3.5 py-2.5 text-sm text-danger-600">
           {error}
         </p>
       )}
-      <div className={cn("grid min-h-0 flex-1 overflow-hidden rounded-2xl border border-sand-400/70 bg-white shadow-[0_1px_2px_rgba(20,13,7,0.04),0_8px_24px_-12px_rgba(74,44,12,0.10)] md:grid-cols-[300px_1fr] lg:grid-cols-[340px_1fr]", showColumn && "xl:grid-cols-[300px_1fr_400px] 2xl:grid-cols-[340px_1fr_440px]")}>
-        <div className={cn("min-h-0 flex-col border-sand-400/70 md:flex md:border-r", selected ? "hidden" : "flex")}>
-          <div role="tablist" aria-label="Conversations" className="flex gap-1 border-b border-sand-400/70 p-2">
-            {tabs.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={t.id === current.id}
-                onClick={() => setTab(t.id)}
-                className={cn("relative flex-1 whitespace-nowrap rounded-lg px-2 py-2 text-[13px] font-medium transition-colors", t.id === current.id ? "text-cocoa-900" : "text-ink-500 hover:text-cocoa-900")}
-              >
-                {t.id === current.id && <motion.span layoutId="desk-tab" className="absolute inset-0 rounded-lg bg-gold-100" transition={{ type: "spring", stiffness: 500, damping: 38 }} aria-hidden="true" />}
-                <span className="relative">
-                  {t.label} ({t.chats.length})
+      <div className={cn("grid min-h-0 flex-1 overflow-hidden bg-white sm:rounded-xl sm:border sm:border-[#e9edef] sm:shadow-[0_6px_18px_-8px_rgba(11,20,26,.18)] md:grid-cols-[340px_1fr] lg:grid-cols-[380px_1fr]", showColumn && "xl:grid-cols-[340px_1fr_380px] 2xl:grid-cols-[400px_1fr_420px]")}>
+        <div className={cn("min-h-0 flex-col border-[#e9edef] md:flex md:border-r", selected ? "hidden" : "flex")}>
+          <div className={cn("flex h-[60px] shrink-0 items-center justify-between gap-3 px-4", WA.bar)}>
+            <div className="flex items-center gap-3">
+              <Avatar name={user.name ?? "Me"} />
+              <div className="leading-tight">
+                <h1 className="font-sans text-[15px] font-semibold text-[#111b21]">Support desk</h1>
+                <span className="flex items-center gap-1.5 text-xs text-[#667781]">
+                  <span className={cn("h-2 w-2 rounded-full", connected ? "bg-[#25d366]" : "bg-[#8696a0]")} aria-hidden="true" />
+                  {connected ? "Online" : "Connecting…"}
                 </span>
-              </button>
-            ))}
+              </div>
+            </div>
+            {waiting > 0 && (
+              <span className="rounded-full bg-[#25d366] px-2.5 py-1 text-[11px] font-semibold text-white">
+                {waiting} waiting
+              </span>
+            )}
+          </div>
+          <div className="shrink-0 border-b border-[#e9edef] px-3 pb-2.5 pt-2.5">
+            <label htmlFor="desk-search" className="sr-only">
+              Search conversations
+            </label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#54656f]" aria-hidden="true" />
+              <input id="desk-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, email or order" className="h-9 w-full rounded-lg border-0 bg-[#f0f2f5] pl-11 pr-3 text-sm text-[#111b21] placeholder:text-[#667781] focus:outline-none focus:ring-0" />
+            </div>
+            <div role="tablist" aria-label="Conversations" className="mt-2.5 flex gap-2 overflow-x-auto">
+              {tabs.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={t.id === current.id}
+                  onClick={() => setTab(t.id)}
+                  className={cn("flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] transition-colors", t.id === current.id ? "bg-[#d9fdd3] font-medium text-[#008069]" : "bg-[#f0f2f5] text-[#54656f] hover:bg-[#e9edef]")}
+                >
+                  {t.label}
+                  <span className="tabular-nums opacity-70">{t.chats.length}</span>
+                </button>
+              ))}
+            </div>
           </div>
           <div role="tabpanel" aria-label={current.label} className="min-h-0 flex-1 overflow-y-auto">
-            {lists.loaded ? <ChatList chats={current.chats} selectedId={selected} onSelect={select} empty={current.empty} /> : <p className="p-4 text-sm text-ink-500">Loading…</p>}
+            {lists.loaded ? <ChatList chats={visible} selectedId={selected} onSelect={select} empty={needle ? "No conversations match your search." : current.empty} /> : <p className="p-6 text-center text-sm text-[#667781]">Loading…</p>}
           </div>
         </div>
         <div className={cn("min-h-0", !selected && "hidden md:block")}>
@@ -377,16 +510,20 @@ export default function SupportDesk() {
               onToggleCustomer={() => (wide ? setColumnOpen((o) => !o) : setDrawerOpen(true))}
             />
           ) : (
-            <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-ink-500">
-              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gold-50 text-gold-700 ring-1 ring-inset ring-gold-400/25">
-                <MessagesSquare className="h-6 w-6" aria-hidden="true" />
+            <div className="flex h-full flex-col items-center justify-center gap-4 border-b-[6px] border-[#25d366] bg-[#f0f2f5] p-8 text-center">
+              <span className="flex h-24 w-24 items-center justify-center rounded-full bg-white text-[#00a884] shadow-sm">
+                <MessagesSquare className="h-10 w-10" aria-hidden="true" />
               </span>
-              <p>Select a conversation to read and reply.</p>
+              <h2 className="font-sans text-[26px] font-light text-[#41525d]">Manushyam Support</h2>
+              <p className="max-w-[420px] text-sm leading-relaxed text-[#667781]">Pick a conversation on the left to reply. New customer chats appear in the queue instantly — accept one to start helping.</p>
+              <p className="mt-4 flex items-center gap-1.5 text-xs text-[#8696a0]">
+                <Lock className="h-3 w-3" aria-hidden="true" /> Only your support team can see these conversations.
+              </p>
             </div>
           )}
         </div>
         {showColumn && (
-          <aside className="min-h-0 overflow-y-auto border-l border-sand-400/70 bg-panel-muted/40">
+          <aside className="min-h-0 overflow-y-auto border-l border-[#e9edef] bg-white">
             <ChatCustomerPanel key={selected} chatId={selected} isAdmin={isAdmin} onClose={() => setColumnOpen(false)} />
           </aside>
         )}

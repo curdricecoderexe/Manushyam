@@ -59,7 +59,7 @@ export default function Login() {
       <AuthTabs active="login" />
       <form onSubmit={submit} noValidate className="flex flex-col gap-5">
         <div>
-          <h1 className="mb-1.5 text-[32px] leading-tight">Welcome back</h1>
+          <h1 className="mb-1.5 text-[28px] leading-tight sm:text-[32px]">Welcome back</h1>
           <p className="text-ink-500">Sign in to continue to checkout and your orders.</p>
         </div>
         {location.state?.notice && !errors.form && <p role="status" className="rounded-md border border-leaf-800/20 bg-leaf-50 px-4 py-3 text-sm text-leaf-800">{location.state.notice}</p>}

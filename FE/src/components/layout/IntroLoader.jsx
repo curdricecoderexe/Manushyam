@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import logo from "../../assets/brand/logo.webp";
+import { useAppearance } from "../../lib/appearance";
 import { isCrawler } from "../../lib/crawler";
 
 export const INTRO_KEY = "mm_intro_seen";
@@ -21,6 +21,7 @@ function prefersReducedMotion() {
 // Full-screen logo intro shown once per browser session (design slide 1):
 // the mark pulses with the "H" highlighted, then the logo glides into the header position.
 export function IntroLoader() {
+  const logo = useAppearance("logo").src;
   const [phase, setPhase] = useState(() => (alreadySeen() || isCrawler() ? "done" : "show"));
   const [glide, setGlide] = useState(null);
   const logoRef = useRef(null);

@@ -14,7 +14,7 @@ import { today } from "../../lib/exporters";
 import { formatPaise } from "../../lib/cn";
 import { INDIA_STATES } from "../../data/indiaStates";
 
-function SettingsForm({ settings, shiprocket, indiaPost, onSaved }) {
+function SettingsForm({ settings, shiprocket, onSaved }) {
   const [v, setV] = useState(() => ({
     standardFee: paiseToRupees(settings.standard.fee),
     standardMin: String(settings.standard.eta.min),
@@ -80,7 +80,6 @@ function SettingsForm({ settings, shiprocket, indiaPost, onSaved }) {
     <form aria-label="Delivery settings" onSubmit={submit} className="flex flex-col gap-6">
       <p className="text-sm text-ink-700">
         {shiprocket ? "Shiprocket is connected: PIN codes must also be serviceable by a courier." : "Shiprocket isn’t connected, so delivery is quoted only from these rules."} Connect couriers in <Link to="/admin/settings?tab=integrations" className="font-semibold text-gold-700">Settings → Shipping integrations</Link>.
-        {indiaPost?.enabled && (shiprocket ? " India Post takes the PIN codes those couriers don’t reach." : " India Post can be chosen when packing an order.")}
       </p>
       <Panel title="Standard delivery">
         <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -397,7 +396,6 @@ export default function Delivery() {
               <SettingsForm
                 settings={data.settings}
                 shiprocket={data.shiprocket}
-                indiaPost={data.indiaPost}
                 onSaved={(settings) => {
                   setData((d) => ({ ...d, settings }));
                   toast({ message: "Delivery settings saved." });

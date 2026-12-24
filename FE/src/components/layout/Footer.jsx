@@ -1,21 +1,22 @@
 import { Link } from "react-router";
-import { Leaf, BadgeCheck, Heart } from "lucide-react";
-import logo from "../../assets/brand/logo.webp";
+import { useAppearance } from "../../lib/appearance";
+import { Leaf, BadgeCheck, Heart, ChevronDown } from "lucide-react";
 import { FOOTER_LINKS } from "../../data/site";
 import { NewsletterForm } from "../engagement/NewsletterForm";
 import { openCookieSettings } from "../../lib/consent";
 import { useQuery } from "../../lib/query";
-import visa from "../../assets/payments/visa.svg";
-import mastercard from "../../assets/payments/mastercard.svg";
-import rupay from "../../assets/payments/rupay.svg";
-import upi from "../../assets/payments/upi.svg";
 
-const PAYMENTS = [
-  { name: "Visa", src: visa },
-  { name: "Mastercard", src: mastercard },
-  { name: "RuPay", src: rupay },
-  { name: "UPI", src: upi },
-];
+// Each logo can be replaced in Admin → Homepage & content → Images.
+const PAYMENT_SLOTS = ["paymentVisa", "paymentMastercard", "paymentRupay", "paymentUpi"];
+
+function PaymentLogo({ slot }) {
+  const { src, alt } = useAppearance(slot);
+  return (
+    <li className="flex h-8 w-[52px] items-center justify-center rounded-md border border-sand-400 bg-white px-1.5 shadow-sm">
+      <img src={src} alt={alt} className="max-h-[18px] w-full object-contain" loading="lazy" />
+    </li>
+  );
+}
 const PROMISES = [
   // Two lines each, so the three labels line up in the narrow column.
   { label: ["100%", "Ayurvedic"], Icon: Leaf },
@@ -34,11 +35,12 @@ const SOCIALS = [
 ];
 
 export function Footer() {
+  const logo = useAppearance("logo").src;
   const links = useQuery("/api/settings").data?.settings?.social ?? {};
   const socials = SOCIALS.filter((s) => /^https:\/\//.test(links[s.key] ?? ""));
   return (
     <footer className="border-t border-sand-400 bg-cream-200">
-      <div className="container-page grid grid-cols-1 gap-10 py-16 sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr_1fr_1.5fr]">
+      <div className="container-page grid grid-cols-1 gap-8 pb-10 pt-12 sm:grid-cols-2 sm:gap-10 sm:py-16 lg:grid-cols-[1.3fr_1fr_1fr_1fr_1.5fr]">
         <div className="flex flex-col gap-4">
           <img src={logo} alt="Manushyam" className="h-14 w-auto self-start" />
           <p className="text-sm leading-relaxed text-ink-500">Ayurvedic anti-hairfall therapy for men and women. Rooted in ancient wisdom. Powered by nature.</p>
@@ -56,8 +58,26 @@ export function Footer() {
           </ul>
           )}
         </div>
+        {/* Phones: one tap-to-open group per column. */}
+        <div className="-my-2 divide-y divide-sand-400 border-y border-sand-400 sm:hidden">
+          {FOOTER_LINKS.map((col) => (
+            <details key={col.title} className="group">
+              <summary className="flex min-h-[54px] cursor-pointer list-none items-center justify-between font-serif text-[17px] text-cocoa-900 [&::-webkit-details-marker]:hidden">
+                {col.title}
+                <ChevronDown className="h-5 w-5 text-ink-500 transition-transform duration-200 group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <nav aria-label={col.title} className="grid grid-cols-2 gap-x-4 pb-4 text-sm">
+                {col.links.map((l) => (
+                  <Link key={l.label} to={l.to} className="flex min-h-[40px] items-center text-ink-500 hover:text-gold-700">
+                    {l.label}
+                  </Link>
+                ))}
+              </nav>
+            </details>
+          ))}
+        </div>
         {FOOTER_LINKS.map((col) => (
-          <nav key={col.title} aria-label={col.title} className="flex flex-col gap-2.5 text-sm">
+          <nav key={col.title} aria-label={col.title} className="hidden flex-col gap-2.5 text-sm sm:flex">
             <h2 className="mb-1 text-[17px]">{col.title}</h2>
             {col.links.map((l) => (
               <Link key={l.label} to={l.to} className="text-ink-500 hover:text-gold-700">
@@ -83,18 +103,16 @@ export function Footer() {
         </div>
       </div>
       <div className="border-t border-sand-400">
-        <div className="container-page flex flex-wrap items-center justify-between gap-4 py-5 text-xs text-ink-500">
-          <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <div className="container-page flex flex-wrap items-center justify-center gap-4 py-5 text-center text-xs text-ink-500 sm:justify-between sm:text-left">
+          <span className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
             <span>© {new Date().getFullYear()} Manushyam Wellness Pvt. Ltd. All rights reserved.</span>
             <button type="button" onClick={openCookieSettings} className="min-h-[32px] font-semibold text-ink-700 underline underline-offset-4 hover:text-gold-700">
               Cookie settings
             </button>
           </span>
           <ul className="flex items-center gap-2" aria-label="Accepted payments">
-            {PAYMENTS.map((p) => (
-              <li key={p.name} className="flex h-8 w-[52px] items-center justify-center rounded-md border border-sand-400 bg-white px-1.5 shadow-sm">
-                <img src={p.src} alt={p.name} className="max-h-[18px] w-full object-contain" loading="lazy" />
-              </li>
+            {PAYMENT_SLOTS.map((slot) => (
+              <PaymentLogo key={slot} slot={slot} />
             ))}
           </ul>
           <span>

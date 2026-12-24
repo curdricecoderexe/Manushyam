@@ -64,7 +64,7 @@ export default function ForgotPassword() {
       {step === "email" ? (
         <form onSubmit={requestCode} noValidate className="flex flex-col gap-5">
           <div>
-            <h1 className="mb-1.5 text-[32px] leading-tight">Reset your password</h1>
+            <h1 className="mb-1.5 text-[28px] leading-tight sm:text-[32px]">Reset your password</h1>
             <p className="text-ink-500">Enter your email. If an account exists, we’ll send a reset code.</p>
           </div>
           {errors.form && <p role="alert" className="text-sm text-danger-600">{errors.form}</p>}
@@ -76,7 +76,7 @@ export default function ForgotPassword() {
       ) : (
         <form onSubmit={submitReset} noValidate className="flex flex-col gap-5">
           <div>
-            <h1 className="mb-1.5 text-[32px] leading-tight">Set a new password</h1>
+            <h1 className="mb-1.5 text-[28px] leading-tight sm:text-[32px]">Set a new password</h1>
             <p role="status" className="text-ink-500">{message}</p>
           </div>
           {errors.form && <p role="alert" className="rounded-md border border-danger-600/30 bg-danger-50 px-4 py-3 text-sm text-danger-600">{errors.form}</p>}

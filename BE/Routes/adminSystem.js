@@ -63,7 +63,7 @@ function adminSystemRoutes() {
   router.get("/admin/pincode-rules/export", ...admin, orders.exportPincodeRules);
   router.post("/admin/pincode-rules/import", ...admin, write, parseCsvUpload, orders.importPincodeRules);
   router.post("/admin/pincode-rules/bulk", ...admin, write, validate({ body: schemas.pincodeBulk }), orders.bulkPincodeRules);
-  // Shiprocket / India Post settings (saved values override the server environment).
+  // Shiprocket settings (saved values override the server environment).
   router.get("/admin/integrations", ...admin, integrations.get);
   router.put("/admin/integrations", ...admin, write, validate({ body: schemas.integrationsUpdate }), integrations.update);
   router.post("/admin/integrations/:provider/test", ...admin, write, validate({ params: schemas.integrationProvider }), integrations.test);

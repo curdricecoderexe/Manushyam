@@ -261,8 +261,7 @@ export function ShiprocketPanel({ order, shiprocket, isAdmin, onOrder, onRetryBo
   const [error, setError] = useState("");
   const [mode, setMode] = useState(null); // "couriers" | "pickup" | "ndr" | "return" | "log"
   const [pickupDay, setPickupDay] = useState(() => nextDays()[1][0]);
-  // An India Post parcel only uses Shiprocket for a return pickup.
-  const s = order.shipment?.partner === "india_post" ? { return: order.shipment.return } : (order.shipment ?? {});
+  const s = order.shipment ?? {};
   const r = s.return;
   const id = order.id;
   const pushed = Boolean(s.shipmentId) && !s.cancelledAt;

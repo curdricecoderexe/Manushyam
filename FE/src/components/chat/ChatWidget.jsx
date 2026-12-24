@@ -186,8 +186,8 @@ export function ChatWidget() {
     return () => window.removeEventListener(OPEN_CHAT_EVENT, onOpen);
   }, []);
 
-  // Staff don’t get the support chat, only the WhatsApp tab.
-  if (status === "authenticated" && user.role !== "customer") return <ContactDock />;
+  // Staff see the same chat tab (the FAQ assistant); live chats are answered from the Support desk.
+  const staff = status === "authenticated" && user.role !== "customer";
 
   const toTeam = (question) => {
     setDraft(question);
@@ -207,10 +207,21 @@ export function ChatWidget() {
           <BackToAssistant onClick={toAssistant} />
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
             <p className="font-serif text-xl text-cocoa-900">Chat with our team</p>
-            <p className="text-sm">Sign in so we can see your orders and keep your conversation history.</p>
-            <Link to={`/login?next=${encodeURIComponent(`${location.pathname}?chat=open`)}`} className={buttonVariants({ variant: "brown", size: "sm" })}>
-              Sign in to chat
-            </Link>
+            {staff ? (
+              <>
+                <p className="text-sm">You’re signed in as staff. Customer chats are answered from the Support desk.</p>
+                <Link to="/admin/support" className={buttonVariants({ variant: "brown", size: "sm" })}>
+                  Open the Support desk
+                </Link>
+              </>
+            ) : (
+              <>
+                <p className="text-sm">Sign in so we can see your orders and keep your conversation history.</p>
+                <Link to={`/login?next=${encodeURIComponent(`${location.pathname}?chat=open`)}`} className={buttonVariants({ variant: "brown", size: "sm" })}>
+                  Sign in to chat
+                </Link>
+              </>
+            )}
             <div className="mt-2 w-full">
               <SupportLine />
             </div>
@@ -294,7 +305,7 @@ function Shell({ open, onClose, onToggle, badge = 0, children }) {
           role="dialog"
           aria-label="Manushyam support chat"
           style={{ "--dock": TAB_BAR_OFFSET }}
-          className="fixed inset-x-0 bottom-[var(--dock)] z-50 flex h-[calc(85vh-var(--dock))] flex-col overflow-hidden rounded-t-xl border border-sand-400 bg-cream-50 shadow-xl md:inset-x-auto md:bottom-auto md:right-16 md:top-1/2 md:h-[540px] md:max-h-[calc(100vh-48px)] md:w-[380px] md:-translate-y-1/2 md:rounded-xl"
+          className="fixed inset-x-0 bottom-[var(--dock)] z-50 flex h-[calc(85vh-var(--dock))] flex-col overflow-hidden rounded-t-xl border border-sand-400 bg-cream-50 shadow-xl md:inset-x-auto md:bottom-8 md:right-16 md:h-[540px] md:max-h-[calc(100vh-64px)] md:w-[380px] md:rounded-xl"
           onKeyDown={(e) => e.key === "Escape" && onClose()}
         >
           <header className="flex items-center justify-between bg-brown-700 px-4 py-3 text-white">

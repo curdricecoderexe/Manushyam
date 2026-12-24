@@ -1,7 +1,6 @@
 const { z } = require("zod");
-const { parseSeries } = require("../Utils/articleNumber");
 
-// Shiprocket and India Post settings. Each can come from the server environment or be saved from
+// Shiprocket settings. Each can come from the server environment or be saved from
 // Admin → Settings → Integrations (a saved value wins); Services/integrations.js validates against this.
 const integrationShape = {
   // Shiprocket. Leave empty to quote delivery from the admin PIN rules and ship manually.
@@ -34,32 +33,6 @@ const integrationShape = {
     .enum(["true", "false"])
     .default("true")
     .transform((v) => v === "true"),
-  // India Post (second shipping partner). Enabled alone: article numbers, labels and manual status updates.
-  INDIAPOST_ENABLED: z
-    .enum(["true", "false"])
-    .default("false")
-    .transform((v) => v === "true"),
-  // SP = Speed Post, BP = Business Parcel.
-  INDIAPOST_SERVICE: z.enum(["SP", "BP"]).default("SP"),
-  // The article number range India Post allotted, e.g. EK10000000-EK10000999. Empty = type/scan each number.
-  INDIAPOST_SERIES: z
-    .string()
-    .refine((v) => !v || parseSeries(v), { message: "must be a range like EK10000000-EK10000999" })
-    .optional(),
-  INDIAPOST_SENDER_PIN: z
-    .string()
-    .regex(/^([1-9][0-9]{5})?$/, "must be a 6-digit PIN code")
-    .optional(),
-  INDIAPOST_SENDER_PHONE: z.string().max(20).optional(),
-  // Contract customers: booking upload, tracking and tariff (India Post must whitelist this server's IP).
-  INDIAPOST_CUSTOMER_ID: z
-    .string()
-    .regex(/^(\d{10})?$/, "must be the 10-digit customer ID")
-    .optional(),
-  INDIAPOST_CONTRACT_NO: z.string().regex(/^[A-Za-z0-9]*$/, "letters and digits only").optional(),
-  INDIAPOST_BOOKING_OFFICE_ID: z.string().regex(/^[A-Za-z0-9]*$/, "letters and digits only").optional(),
-  INDIAPOST_API_URL: z.string().url().default("https://data.cept.gov.in/customer/api/BulkCustomer"),
-  INDIAPOST_TARIFF_URL: z.string().url().default("https://api.cept.gov.in/tariff/api/values/gettariff"),
 };
 
 // Rules that span several integration settings. Shared by the boot-time check and the admin settings page.
@@ -71,11 +44,7 @@ function integrationIssues(env) {
   if (env.SHIPROCKET_WEBHOOK_TOKEN && env.SHIPROCKET_WEBHOOK_TOKEN.length < 16) {
     issues.push({ path: "SHIPROCKET_WEBHOOK_TOKEN", message: "must be at least 16 characters" });
   }
-  if (env.INDIAPOST_CUSTOMER_ID && !(env.INDIAPOST_CONTRACT_NO && env.INDIAPOST_BOOKING_OFFICE_ID)) {
-    issues.push({ path: env.INDIAPOST_CONTRACT_NO ? "INDIAPOST_BOOKING_OFFICE_ID" : "INDIAPOST_CONTRACT_NO", message: "India Post needs the contract number and booking office ID with the customer ID" });
-  }
   if (env.NODE_ENV === "production") {
-    if (env.INDIAPOST_CUSTOMER_ID && !String(env.INDIAPOST_API_URL).startsWith("https://")) issues.push({ path: "INDIAPOST_API_URL", message: "must be an https URL" });
     if (env.SHIPROCKET_WEBHOOK_TOKEN && PLACEHOLDER.test(env.SHIPROCKET_WEBHOOK_TOKEN)) issues.push({ path: "SHIPROCKET_WEBHOOK_TOKEN", message: "looks like a placeholder — generate a random value" });
   }
   return issues;
@@ -159,7 +128,7 @@ const schema = z
       .default("false")
       .transform((v) => v === "true"),
     ...integrationShape,
-    // Encrypts Shiprocket / India Post secrets saved from Admin → Settings → Integrations (32+ characters).
+    // Encrypts Shiprocket secrets saved from Admin → Settings → Integrations (32+ characters).
     // Empty = derived from JWT_ACCESS_SECRET (rotating that secret then means re-entering those secrets).
     SETTINGS_ENCRYPTION_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(32, "SETTINGS_ENCRYPTION_KEY must be at least 32 characters").optional()),
     // Render Cron calls /api/cron/* with this in the x-cron-secret header. Empty disables the endpoints.
@@ -236,9 +205,6 @@ function loadEnv(source = process.env) {
     isTest: env.NODE_ENV === "test",
     mailEnabled: Boolean(env.SMTP_USER && env.SMTP_PASS),
     MAIL_FROM: env.MAIL_FROM || `${env.MAIL_FROM_NAME} <${env.SMTP_USER || "no-reply@manushyam.com"}>`,
-    INDIAPOST_SENDER_PIN: env.INDIAPOST_SENDER_PIN || env.SHIPROCKET_PICKUP_PIN,
-    // Whether the sender PIN was set itself (otherwise it follows the Shiprocket pickup PIN, also when that is changed in Settings).
-    indiaPostSenderPinSet: Boolean(env.INDIAPOST_SENDER_PIN),
     SUPPORT_EMAIL: env.SUPPORT_EMAIL || env.SMTP_USER || "care@manushyam.com",
     corsOrigins: env.CORS_ORIGINS.split(",").map((o) => o.trim()).filter(Boolean),
   });

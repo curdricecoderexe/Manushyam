@@ -16,7 +16,6 @@ import { STATUS_LABELS, STATUS_TONES, TIMELINE, formatDate, formatDateTime, reac
 const FILTER_LABELS = { paid: "Confirmed" };
 import { cn, formatPaise } from "../../lib/cn";
 import { ShiprocketPanel } from "../../components/admin/ShiprocketPanel";
-import { IndiaPostPanel } from "../../components/admin/IndiaPostPanel";
 import { PaymentPanel } from "../../components/admin/PaymentPanel";
 
 // Mirrors BE/Services/orderState.js (the server is the authority and rejects anything else).
@@ -418,9 +417,7 @@ function OrderPanel({ orderId, onChanged }) {
   const isAdmin = user.role === "admin";
   const [order, setOrder] = useState(null);
   const [shiprocket, setShiprocket] = useState(false);
-  const [indiaPost, setIndiaPost] = useState(null);
   const [partnerChoice, setPartnerChoice] = useState("");
-  const [articleNumber, setArticleNumber] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState(null); // "ship" | "cancel" | "refund"
@@ -434,7 +431,6 @@ function OrderPanel({ orderId, onChanged }) {
         if (cancelled) return;
         setOrder(d.order);
         setShiprocket(d.shiprocket);
-        setIndiaPost(d.indiaPost?.enabled ? d.indiaPost : null);
       })
       .catch((err) => !cancelled && setError(err.message));
     return () => {
@@ -483,17 +479,16 @@ function OrderPanel({ orderId, onChanged }) {
   const a = order.amounts;
   const s = order.shipment ?? {};
   const instant = order.delivery?.method === "instant";
-  const onIndiaPost = s.partner === "india_post";
   const onLocal = s.partner === "local";
-  const otherBooking = !onIndiaPost && !onLocal && !s.cancelledAt && Boolean(s.shipmentId || s.awb);
+  const otherBooking = !onLocal && !s.cancelledAt && Boolean(s.shipmentId || s.awb);
   const next = (NEXT[order.status] ?? []).filter((to) => !(order.status === "packed" && to === "out_for_delivery" && !onLocal));
-  const choosePartner = (Boolean(indiaPost) || instant) && !onIndiaPost && !otherBooking && next.includes("packed");
+  const choosePartner = instant && !otherBooking && next.includes("packed");
   const fallback = shiprocket ? "shiprocket" : "manual";
-  // Orders to PIN codes only India Post reaches were quoted with it at checkout; instant orders go with a local rider.
-  const suggested = instant ? "local" : order.delivery?.courier === "India Post" ? "india_post" : fallback;
-  const partner = onIndiaPost ? "india_post" : onLocal ? "local" : choosePartner ? partnerChoice || suggested : fallback;
+  // Instant orders go with a local rider unless staff pick the courier.
+  const suggested = instant ? "local" : fallback;
+  const partner = onLocal ? "local" : choosePartner ? partnerChoice || suggested : fallback;
   const books = partner !== "manual" && partner !== "local";
-  const packBody = { ...(books && boxId && !onIndiaPost ? { boxId } : {}), ...(choosePartner ? { partner, ...(partner === "india_post" && articleNumber.trim() ? { articleNumber } : {}) } : {}) };
+  const packBody = { ...(books && boxId ? { boxId } : {}), ...(choosePartner ? { partner } : {}) };
   const refundable = isAdmin && ["cancelled", "delivered", "rto"].includes(order.status) && !["pending", "processed"].includes(order.refund?.status) && Boolean(order.payment?.capturedAt);
 
   const itemCount = order.items.reduce((n, i) => n + i.qty, 0);
@@ -591,7 +586,6 @@ function OrderPanel({ orderId, onChanged }) {
             Ship with
             <select value={partner} onChange={(e) => setPartnerChoice(e.target.value)} className="h-11 w-full rounded-md border border-sand-400 bg-white px-3 text-sm text-cocoa-900">
               <option value={fallback}>{shiprocket ? "Shiprocket" : "Another courier (enter the AWB later)"}</option>
-              {indiaPost && <option value="india_post">India Post {indiaPost.service}</option>}
               <option value="local">Local rider (instant delivery)</option>
             </select>
           </label>
@@ -608,7 +602,6 @@ function OrderPanel({ orderId, onChanged }) {
           >
             <Field label="Reason (shown to the customer)" value={cancelNote} onChange={(e) => setCancelNote(e.target.value)} maxLength={300} />
             {order.payment?.capturedAt && <p>{order.paymentMethod === "razorpay" ? "The payment will be refunded automatically through Razorpay." : "The payment will be marked for refund."}</p>}
-            {onIndiaPost && <p>Keep the parcel (article {s.awb}) back from India Post.</p>}
             {s.shiprocketOrderId && !s.cancelledAt && <p>The Shiprocket shipment (AWB {s.awb ?? "—"}) will be cancelled too.</p>}
             <Button type="submit" size="sm" variant="danger" disabled={busy}>
               Confirm cancellation
@@ -622,12 +615,7 @@ function OrderPanel({ orderId, onChanged }) {
         <PaymentPanel order={order} isAdmin={isAdmin} onOrder={(updated, message) => applied(updated, message)} />
       </div>
 
-      {indiaPost && partner === "india_post" && (
-        <div className="px-5">
-          <IndiaPostPanel order={order} indiaPost={indiaPost} boxId={boxId} setBoxId={setBoxId} articleNumber={articleNumber} setArticleNumber={setArticleNumber} onOrder={(updated, message) => applied(updated, message)} />
-        </div>
-      )}
-      {((partner !== "india_post" && partner !== "local") || order.status === "delivered") && (
+      {(partner !== "local" || order.status === "delivered") && (
         <div className="px-5">
           <ShiprocketPanel order={order} shiprocket={shiprocket} isAdmin={isAdmin} boxId={boxId} setBoxId={setBoxId} onRetryBooking={retryBooking} onOrder={(updated, message) => applied(updated, message)} />
         </div>

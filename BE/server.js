@@ -20,7 +20,7 @@ async function start() {
   await seedSecuritySettingsFromEnv(env).catch((err) => logger.warn({ err: err.message }, "Couldn't seed security settings"));
 
   const app = createApp(env);
-  // Shiprocket / India Post settings saved from the admin panel win over the environment.
+  // Shiprocket settings saved from the admin panel win over the environment.
   await loadIntegrationOverrides({ force: true }).catch((err) => logger.error({ err: err.message }, "Couldn't load saved integration settings — using the environment"));
   startIntegrationSync();
   const server = app.listen(env.PORT, () => {

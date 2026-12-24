@@ -10,7 +10,6 @@ import { formatDateTime } from "../../lib/orders";
 
 const GROUPS = [
   { id: "shiprocket", title: "Shiprocket", test: "shiprocket" },
-  { id: "indiaPost", title: "India Post", test: "india-post" },
 ];
 const SOURCE_LABELS = { saved: "Saved here", env: "Server env", default: "Default" };
 const SOURCE_TONES = { saved: "green", env: "blue", default: "grey" };
@@ -124,7 +123,7 @@ function SettingField({ field, value, onChange, cleared, onClear, onGenerate, er
   );
 }
 
-// Admin → Settings → Integrations: Shiprocket and India Post credentials and options.
+// Admin → Settings → Integrations: Shiprocket credentials and options.
 // Saved values override the server environment and apply within a minute on every API instance.
 export function IntegrationSettings() {
   const { toast } = useToast();
@@ -135,7 +134,6 @@ export function IntegrationSettings() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [busy, setBusy] = useState("");
   const [tests, setTests] = useState({});
-  const [showAdvanced, setShowAdvanced] = useState(false);
 
   const load = (d) => {
     setData(d);
@@ -215,24 +213,17 @@ export function IntegrationSettings() {
       </p>
       <ErrorNote>{error}</ErrorNote>
       {GROUPS.map((group) => {
-        const fields = data.fields.filter((f) => f.group === group.id && (showAdvanced || !f.advanced));
+        const fields = data.fields.filter((f) => f.group === group.id && !f.advanced);
         const result = tests[group.id];
         return (
           <Panel
             key={group.id}
             title={group.title}
             actions={
-              group.id === "shiprocket" ? (
-                <span className="flex flex-wrap gap-3">
-                  <StatusLine ok={st.shiprocket.configured}>{st.shiprocket.configured ? "Connected" : "Not set up"}</StatusLine>
-                  <StatusLine ok={st.shiprocket.webhook}>Webhook token</StatusLine>
-                </span>
-              ) : (
-                <span className="flex flex-wrap gap-3">
-                  <StatusLine ok={st.indiaPost.enabled}>{st.indiaPost.enabled ? "On" : "Off"}</StatusLine>
-                  <StatusLine ok={st.indiaPost.api}>Contract API</StatusLine>
-                </span>
-              )
+              <span className="flex flex-wrap gap-3">
+                <StatusLine ok={st.shiprocket.configured}>{st.shiprocket.configured ? "Connected" : "Not set up"}</StatusLine>
+                <StatusLine ok={st.shiprocket.webhook}>Webhook token</StatusLine>
+              </span>
             }
           >
             <form
@@ -275,11 +266,6 @@ export function IntegrationSettings() {
                   />
                 ))}
               </div>
-              {group.id === "indiaPost" && (
-                <button type="button" onClick={() => setShowAdvanced((s) => !s)} className="self-start text-xs font-semibold text-gold-700">
-                  {showAdvanced ? "Hide API addresses" : "Show API addresses"}
-                </button>
-              )}
               <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" size="sm" variant="brown" disabled={Boolean(busy)}>
                   {busy === `save-${group.id}` ? "Saving…" : `Save ${group.title}`}

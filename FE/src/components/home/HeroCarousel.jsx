@@ -1,36 +1,67 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Pause, Play } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { usePrefersReducedMotion } from "../../hooks/useMediaQuery";
-import { buttonVariants } from "../ui/button-variants";
 import { ArrowIcon } from "../ui/button";
 import { responsiveImage } from "../../lib/images";
+import { useAppearance } from "../../lib/appearance";
 
-const INTERVAL_MS = 6000;
+const INTERVAL_MS = 7000;
+const SWIPE_PX = 40;
+const pad = (n) => String(n).padStart(2, "0");
 
 // Shown when no slide is live (none created, all paused or scheduled) so the page never loses its hero.
-const DEFAULT_SLIDES = [
-  {
-    id: "default",
-    title: "Rooted in\nRitual.",
-    subtitle: "Ayurvedic anti-hair-fall therapy for healthier, fuller-looking hair.",
-    image: { url: "/images/content/hero-man.jpg", alt: "Smiling man with full, thick hair" },
-    cta: { label: "Shop Therapy", href: "/solutions" },
-    secondaryCta: { label: "Our Philosophy", href: "/about" },
-  },
-];
+// Its photo is the "Hero (when no slide is live)" image in Admin → Homepage & content → Images.
+function useDefaultSlides() {
+  const image = useAppearance("homeHero");
+  return [
+    {
+      id: "default",
+      title: "Rooted in\nRitual.",
+      subtitle: "Ayurvedic anti-hair-fall therapy for healthier, fuller-looking hair.",
+      image: { url: image.src, alt: image.alt },
+      cta: { label: "Shop Therapy", href: "/solutions" },
+      secondaryCta: { label: "Our Philosophy", href: "/about" },
+    },
+  ];
+}
 
-// Dark full-bleed hero inside a gold hairline frame.
-export function HeroCarousel({ slides: liveSlides, subline }) {
-  const slides = liveSlides?.length ? liveSlides : DEFAULT_SLIDES;
+// "Trusted by 10,000+ customers across India" → "10,000+".
+const customerCount = (text) => String(text ?? "").match(/\d[\d,]*\+?/)?.[0] ?? null;
+
+function ProofPoints({ rating, trustedBy }) {
+  const customers = customerCount(trustedBy);
+  const points = [
+    rating?.value && { value: `${rating.value}★`, label: "Average rating" },
+    customers && { value: customers, label: "Happy customers" },
+    { value: "100%", label: "Ayurvedic" },
+  ].filter(Boolean);
+  return (
+    <dl className="grid grid-cols-3 border-t border-white/10 pt-6">
+      {points.map((p, i) => (
+        <div key={p.label} className={cn("flex flex-col gap-1.5", i > 0 && "border-l border-white/10 pl-4 sm:pl-6")}>
+          <dt className="order-2 text-[11px] uppercase tracking-[0.14em] text-[#B9A98F] sm:text-xs">{p.label}</dt>
+          <dd className="order-1 font-serif text-[22px] leading-none text-ivory sm:text-[28px]">{p.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+// Editorial split hero: copy on solid cocoa on the left, the photo in its own rounded frame on the right.
+// Phones: the photo first, then the copy. Slides change every few seconds (paused on hover, focus or touch),
+// with previous/next, a counter and a thin progress line; phones can also swipe the photo.
+export function HeroCarousel({ slides: liveSlides, subline, rating, trustedBy }) {
+  const defaults = useDefaultSlides();
+  const slides = liveSlides?.length ? liveSlides : defaults;
   const reducedMotion = usePrefersReducedMotion();
   const [index, setIndex] = useState(0);
-  // Only the first slide's image loads with the page (it's the LCP element); the rest wait until it has
-  // arrived so they don't compete with it for bandwidth.
+  // Only the first slide's image loads with the page (it's the LCP element); the rest wait for it.
   const [firstLoaded, setFirstLoaded] = useState(false);
-  const [paused, setPaused] = useState(false); // user pressed pause
-  const [hovering, setHovering] = useState(false); // hover or keyboard focus inside
+  const [paused, setPaused] = useState(false);
+  const [hovering, setHovering] = useState(false);
+  const touch = useRef(null);
   const count = slides.length;
   const autoplay = count > 1 && !reducedMotion && !paused && !hovering;
 
@@ -38,85 +69,121 @@ export function HeroCarousel({ slides: liveSlides, subline }) {
     if (!autoplay) return undefined;
     const t = setInterval(() => setIndex((i) => (i + 1) % count), INTERVAL_MS);
     return () => clearInterval(t);
-  }, [autoplay, count]);
+  }, [autoplay, count, index]);
 
-  const slide = slides[Math.min(index, count - 1)];
+  const current = Math.min(index, count - 1);
+  const slide = slides[current];
+  const go = (step) => setIndex((i) => (i + step + count) % count);
+
+  function onTouchStart(e) {
+    touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    setHovering(true);
+  }
+  function onTouchEnd(e) {
+    const start = touch.current;
+    touch.current = null;
+    setHovering(false);
+    if (!start || count < 2) return;
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1);
+  }
+
+  const roundButton = "flex h-10 w-10 items-center justify-center rounded-full border border-white/20 text-ivory transition hover:border-gold-400 hover:text-gold-400";
 
   return (
     <section
       aria-roledescription="carousel"
       aria-label="Featured"
-      className="bg-cocoa-950 px-4 pb-[140px] pt-6 md:px-6"
+      className="bg-cocoa-950"
       onMouseEnter={() => setHovering(true)}
       onMouseLeave={() => setHovering(false)}
       onFocus={() => setHovering(true)}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setHovering(false)}
     >
-      <div className="relative mx-auto grid min-h-[600px] max-w-[1320px] overflow-hidden rounded-xl border border-[#C9A063]/55 bg-grad-hero md:grid-cols-2">
-        <div className="relative z-[1] flex flex-col justify-center gap-6 px-6 py-10 sm:px-10 lg:px-[72px] lg:py-[88px]" aria-live={autoplay ? "off" : "polite"}>
+      <div className="container-page grid items-center gap-8 pb-12 pt-4 md:grid-cols-12 md:gap-10 md:py-14 lg:gap-16 lg:py-20">
+        {/* Photo */}
+        <div className="relative md:order-2 md:col-span-7" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+          <div className="relative aspect-[4/4.4] overflow-hidden rounded-2xl bg-cocoa-900 sm:aspect-[16/11] md:aspect-[5/5.2] lg:aspect-[6/5.4]">
+            {slides.map((s, i) => (
+              <div key={s.id ?? i} aria-hidden={i !== current} className={cn("absolute inset-0 transition-opacity duration-700 ease-brand", i === current ? "opacity-100" : "opacity-0")}>
+                {(i === 0 || firstLoaded || i === current) && (
+                  <img
+                    {...responsiveImage(s.image.url, "hero", "(min-width: 768px) 58vw, 100vw")}
+                    alt={i === current ? s.image.alt : ""}
+                    fetchPriority={i === 0 ? "high" : "low"}
+                    loading={i === 0 ? "eager" : "lazy"}
+                    onLoad={i === 0 ? () => setFirstLoaded(true) : undefined}
+                    onError={i === 0 ? () => setFirstLoaded(true) : undefined}
+                    style={{ objectPosition: s.imagePosition || "center" }}
+                    className="h-full w-full object-cover"
+                  />
+                )}
+              </div>
+            ))}
+            <div className="pointer-events-none absolute inset-0 rounded-2xl ring-1 ring-inset ring-white/10" aria-hidden="true" />
+          </div>
+        </div>
+
+        {/* Copy */}
+        <div className="flex flex-col gap-6 md:order-1 md:col-span-5 lg:gap-7" aria-live={autoplay ? "off" : "polite"}>
           {(slide.eyebrow || subline) && (
-            <span className="self-start rounded-sm border border-gold-400/50 px-3 py-[7px] text-xs font-semibold uppercase tracking-[0.18em] text-gold-400">{slide.eyebrow || subline}</span>
+            <p className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-gold-400 sm:text-xs">
+              <span className="h-px w-8 shrink-0 bg-gold-400" aria-hidden="true" />
+              {slide.eyebrow || subline}
+            </p>
           )}
-          <h1 key={`h-${index}`} className="animate-fade-up whitespace-pre-line font-display text-display-xl text-ivory">
-            {slide.title}
-          </h1>
-          {slide.subtitle && <p className="max-w-[460px] text-[clamp(17px,1.6vw,22px)] leading-normal text-[#E9DEC9]">{slide.subtitle}</p>}
-          <div className="mt-2 flex flex-col items-start gap-[26px]">
+          <div key={`t-${current}`} className="flex animate-fade-up flex-col gap-5">
+            <h1 className="whitespace-pre-line font-display text-[clamp(2.5rem,10vw,3.25rem)] leading-[1.05] tracking-[-0.01em] text-ivory md:text-[clamp(3rem,4.6vw,4.75rem)]">{slide.title}</h1>
+            {slide.subtitle && <p className="max-w-[460px] text-base leading-relaxed text-[#D9CCB6] md:text-lg">{slide.subtitle}</p>}
+          </div>
+          <div className="flex flex-col gap-3 min-[400px]:flex-row min-[400px]:flex-wrap">
             {slide.cta && (
-              <Link to={slide.cta.href} className={buttonVariants({ variant: "gold", size: "lg" })}>
+              <Link
+                to={slide.cta.href}
+                className="group inline-flex min-h-[52px] items-center justify-center gap-2.5 whitespace-nowrap rounded-md bg-gold-600 px-6 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-gold-700 hover:text-white active:translate-y-px"
+              >
                 {slide.cta.label}
-                <ArrowIcon />
+                <ArrowIcon className="transition-transform group-hover:translate-x-1" />
               </Link>
             )}
             {slide.secondaryCta && (
-              <Link to={slide.secondaryCta.href} className={cn(buttonVariants({ variant: "linkLight" }), "ml-1 text-[15px]")}>
+              <Link
+                to={slide.secondaryCta.href}
+                className="inline-flex min-h-[52px] items-center justify-center whitespace-nowrap rounded-md border border-white/25 px-6 text-sm font-semibold uppercase tracking-[0.12em] text-ivory transition hover:border-ivory hover:text-ivory"
+              >
                 {slide.secondaryCta.label}
               </Link>
             )}
           </div>
-        </div>
 
-        <div className="relative min-h-[420px]">
-          {slides.map((s, i) => (
-            <div
-              key={s.id ?? i}
-              aria-hidden={i !== index}
-              className={cn("absolute inset-0 transition-opacity duration-[900ms] ease-brand", i === index ? "opacity-100" : "opacity-0")}
-            >
-              {(i === 0 || firstLoaded || i === index) && (
-              <img
-                {...responsiveImage(s.image.url, "hero", "(min-width: 768px) 50vw, 100vw")}
-                alt={i === index ? s.image.alt : ""}
-                fetchPriority={i === 0 ? "high" : "low"}
-                loading={i === 0 ? "eager" : "lazy"}
-                onLoad={i === 0 ? () => setFirstLoaded(true) : undefined}
-                onError={i === 0 ? () => setFirstLoaded(true) : undefined}
-                style={{ objectPosition: s.imagePosition || "center" }}
-                className={cn("h-full w-full object-cover", !reducedMotion && i === index && "animate-kenburns")}
-              />
-              )}
-            </div>
-          ))}
-          <div className="absolute inset-0 bg-gradient-to-r from-cocoa-950 to-transparent to-35% max-md:bg-gradient-to-t max-md:to-50%" aria-hidden="true" />
           {count > 1 && (
-            <div className="absolute bottom-[26px] right-7 flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setPaused((p) => !p)}
-                aria-label={paused ? "Play slideshow" : "Pause slideshow"}
-                className="mr-1 flex h-7 w-7 items-center justify-center rounded-full text-white/85 hover:text-white"
-              >
-                {paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-              </button>
-              <div role="group" aria-label="Choose slide" className="flex gap-1.5">
-                {slides.map((s, i) => (
-                  <button key={s.id ?? i} type="button" aria-label={`Show slide ${i + 1} of ${count}`} aria-current={i === index ? "true" : undefined} onClick={() => setIndex(i)} className="flex h-7 w-7 items-center justify-center">
-                    <span className={cn("block h-2.5 w-2.5 rounded-full", i === index ? "bg-gold-500" : "bg-white/85")} />
-                  </button>
-                ))}
+            <div className="flex items-center gap-4">
+              <span className="font-serif text-sm tabular-nums text-ivory" aria-hidden="true">
+                {pad(current + 1)} <span className="text-white/40">/ {pad(count)}</span>
+              </span>
+              <span className="relative h-px flex-1 overflow-hidden bg-white/15" aria-hidden="true">
+                <span
+                  key={`p-${current}`}
+                  className="absolute inset-y-0 left-0 w-full origin-left bg-gold-400"
+                  style={reducedMotion ? { transform: "scaleX(1)" } : { animation: `story ${INTERVAL_MS}ms linear forwards`, animationPlayState: autoplay ? "running" : "paused" }}
+                />
+              </span>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => go(-1)} aria-label="Previous slide" className={roundButton}>
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button type="button" onClick={() => setPaused((p) => !p)} aria-label={paused ? "Play slideshow" : "Pause slideshow"} className={roundButton}>
+                  {paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+                </button>
+                <button type="button" onClick={() => go(1)} aria-label="Next slide" className={roundButton}>
+                  <ChevronRight className="h-4 w-4" />
+                </button>
               </div>
             </div>
           )}
+
+          <ProofPoints rating={rating} trustedBy={trustedBy} />
         </div>
       </div>
     </section>

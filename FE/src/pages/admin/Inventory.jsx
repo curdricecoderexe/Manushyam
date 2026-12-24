@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { Download, Plus, Search, CircleCheck, TriangleAlert, CircleAlert, OctagonX } from "lucide-react";
+import { Download, Plus, Search, CircleCheck, TriangleAlert, CircleAlert, OctagonX, Pencil, Archive, Trash2 } from "lucide-react";
 import { AdminPage, Panel } from "../../components/admin/AdminPage";
 import { DataTable, ErrorNote, Pager } from "../../components/admin/controls";
-import { Skeleton, StatusPill } from "../../components/ui/primitives";
+import { Field, Skeleton, StatusPill } from "../../components/ui/primitives";
+import { Dialog } from "../../components/ui/Dialog";
 import { Button } from "../../components/ui/button";
 import { buttonVariants } from "../../components/ui/button-variants";
 import { useAuth } from "../../auth/context";
@@ -65,6 +66,96 @@ function StockCell({ productId, variant, onSaved }) {
   );
 }
 
+// Permanent delete, confirmed with a 6-digit code emailed to the admin. Past orders keep their own
+// copy of the product, so they stay readable; reviews, stock history and cart/wishlist entries go with it.
+function DeleteProductDialog({ product, onClose, onDeleted, onArchive }) {
+  const [challenge, setChallenge] = useState(null);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [inUse, setInUse] = useState(false);
+
+  async function requestCode(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      setChallenge(await api(`/api/admin/products/${product.id}/delete/challenge`, { method: "POST" }));
+    } catch (err) {
+      setError(err.message);
+      setInUse(err.code === "PRODUCT_IN_USE");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirm(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/admin/products/${product.id}/permanent`, { method: "DELETE", body: { challengeId: challenge.challengeId, code } });
+      onDeleted(product);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open onClose={onClose} title={`Delete ${product.name}?`} className="admin-scope max-w-md">
+      {challenge ? (
+        <form onSubmit={confirm} className="flex flex-col gap-4">
+          <p className="text-sm text-ink-700">
+            A 6-digit code was emailed to <span className="font-mono font-semibold">{challenge.email}</span>. Enter it to delete this product permanently.
+          </p>
+          <Field label="Code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="\d{6}" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} autoFocus />
+          {error && (
+            <p role="alert" className="text-sm text-danger-600">
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" variant="danger" disabled={busy || code.length !== 6}>
+              {busy ? "Deleting…" : "Delete permanently"}
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <form onSubmit={requestCode} className="flex flex-col gap-4">
+          <p className="text-sm text-ink-700">
+            This removes the product, its reviews and stock history, and takes it out of shoppers’ carts and wishlists. It can’t be undone. Past orders keep their own copy, so invoices stay intact.
+          </p>
+          <p className="text-sm text-ink-700">To hide it from the store but keep everything, archive it instead.</p>
+          {error && (
+            <p role="alert" className="text-sm text-danger-600">
+              {error}
+            </p>
+          )}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            {product.status !== "archived" && (
+              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onArchive(product)}>
+                Archive instead
+              </Button>
+            )}
+            {!inUse && (
+              <Button type="submit" size="sm" variant="danger" disabled={busy}>
+                {busy ? "Sending…" : "Email a code to delete"}
+              </Button>
+            )}
+          </div>
+        </form>
+      )}
+    </Dialog>
+  );
+}
+
 // Fetches every product (100 per page) and writes one row per variant to an .xlsx file.
 // The Excel library is only downloaded when someone exports.
 async function exportExcel({ includeInternal }) {
@@ -112,6 +203,8 @@ export default function Inventory() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [exporting, setExporting] = useState(false);
+  const [deleting, setDeleting] = useState(null);
+  const isAdmin = user.role === "admin";
 
   const setParam = useCallback(
     (key, value) =>
@@ -149,6 +242,22 @@ export default function Inventory() {
     setData((d) => ({ ...d, products: d.products.map((p) => (p.id === product.id ? product : p)) }));
     toast({ message });
   };
+
+  async function archive(product) {
+    try {
+      await api(`/api/admin/products/${product.id}`, { method: "DELETE" });
+      replace({ ...product, status: "archived" }, `${product.name} archived — hidden from the store.`);
+      setDeleting(null);
+    } catch (err) {
+      toast({ message: err.message, tone: "error" });
+    }
+  }
+
+  function removed(product) {
+    setDeleting(null);
+    setData((d) => ({ ...d, total: d.total - 1, products: d.products.filter((p) => p.id !== product.id) }));
+    toast({ message: `${product.name} deleted.` });
+  }
 
   async function onExport() {
     setExporting(true);
@@ -203,7 +312,7 @@ export default function Inventory() {
         ) : data.products.length === 0 ? (
           <p className="p-8 text-center text-ink-500">No products match.</p>
         ) : (
-          <DataTable caption="Products and stock" head={["Product", "Status", "SKU / variant", { label: "Price", className: "text-right" }, "Stock"]} minWidth={760}>
+          <DataTable caption="Products and stock" head={["Product", "Status", "SKU / variant", { label: "Price", className: "text-right" }, "Stock", { label: "Actions", className: "text-right" }]} minWidth={900}>
             {data.products.map((p) =>
               p.variants.map((v, i) => (
                 <tr key={v.sku}>
@@ -234,6 +343,25 @@ export default function Inventory() {
                   <td>
                     <StockCell key={`${v.sku}-${v.stock}`} productId={p.id} variant={v} onSaved={replace} />
                   </td>
+                  {i === 0 && (
+                    <td className="align-top" rowSpan={p.variants.length}>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <Link to={`/admin/products/${p.id}`} className={buttonVariants({ variant: "outline", size: "sm", className: "min-h-9 px-3" })} aria-label={`Edit ${p.name}`}>
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
+                        </Link>
+                        {isAdmin && p.status !== "archived" && (
+                          <Button type="button" size="sm" variant="outline" className="min-h-9 px-2.5" onClick={() => archive(p)} aria-label={`Archive ${p.name}`} title="Archive (hide from store)">
+                            <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Button>
+                        )}
+                        {isAdmin && (
+                          <Button type="button" size="sm" variant="outline" className="min-h-9 px-2.5 text-danger-600 hover:border-danger-600 hover:text-danger-600" onClick={() => setDeleting(p)} aria-label={`Delete ${p.name}`} title="Delete permanently">
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Button>
+                        )}
+                      </div>
+                    </td>
+                  )}
                 </tr>
               ))
             )}
@@ -241,6 +369,7 @@ export default function Inventory() {
         )}
       </Panel>
       {data && <Pager page={data.page} pages={data.pages} onPage={(n) => setParam("page", String(n))} />}
+      {deleting && <DeleteProductDialog product={deleting} onClose={() => setDeleting(null)} onDeleted={removed} onArchive={archive} />}
     </AdminPage>
   );
 }

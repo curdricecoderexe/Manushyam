@@ -2,7 +2,6 @@ const express = require("express");
 const ctrl = require("../Controller/adminOrderController");
 const shipping = require("../Controller/shippingController");
 const sr = require("../Controller/shiprocketController");
-const indiaPost = require("../Controller/indiaPostController");
 const { dashboard } = require("../Controller/dashboardController");
 const { validate } = require("../Middleware/validate");
 const { requireAuth, requireRole } = require("../Middleware/auth");
@@ -44,12 +43,6 @@ function adminOrderRoutes() {
   router.post("/orders/:id/shiprocket/return/track", ...staff, write, byId, sr.returnTrack);
   router.post("/orders/:id/shiprocket/return/cancel", ...admin, write, byId, sr.returnCancel);
 
-  // India Post: book (or re-send the booking), cancel before handover, label, tracking, postage.
-  router.post("/orders/:id/indiapost/book", ...staff, write, byId, validate({ body: schemas.indiaPostBook }), indiaPost.book);
-  router.post("/orders/:id/indiapost/cancel", ...staff, write, byId, indiaPost.cancel);
-  router.get("/orders/:id/indiapost/label", ...staff, byId, indiaPost.label);
-  router.post("/orders/:id/indiapost/track", ...staff, write, byId, indiaPost.track);
-  router.get("/orders/:id/indiapost/rate", ...staff, byId, validate({ query: schemas.indiaPostRate }), indiaPost.rate);
 
   // Box sizes: everyone packing can see them; only admins change them.
   router.get("/boxes", ...staff, shipping.listBoxes);

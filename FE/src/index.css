@@ -534,3 +534,40 @@ html.admin-ui.admin-dark {
     }
   }
 }
+
+/* Storefront mobile helpers ------------------------------------------------------------------- */
+/* Where the WhatsApp/chat tabs sit on phones: above the tab bar, or above a sticky buy bar. */
+:root {
+  --dock-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+}
+html.has-buybar {
+  --dock-bottom: calc(9rem + env(safe-area-inset-bottom));
+}
+@keyframes story {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@layer utilities {
+  /* Horizontal snap rows (product rails): no visible scrollbar, momentum scrolling. */
+  .snap-rail {
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  .snap-rail::-webkit-scrollbar {
+    display: none;
+  }
+  .snap-rail > * {
+    scroll-snap-align: start;
+  }
+}
+
+/* Support desk: soft chat wallpaper (subtle dot pattern on warm beige). */
+.wa-wallpaper {
+  background-color: #efeae2;
+  background-image: radial-gradient(rgba(84, 101, 111, 0.09) 1px, transparent 1.2px), radial-gradient(rgba(84, 101, 111, 0.06) 1px, transparent 1.2px);
+  background-size: 22px 22px, 22px 22px;
+  background-position: 0 0, 11px 11px;
+}

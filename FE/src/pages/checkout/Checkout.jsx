@@ -367,7 +367,7 @@ export default function Checkout() {
                     </Radio>
                   ))}
                 </fieldset>
-                {delivery.courier && chosenMethod?.id !== "instant" && <p className="text-xs text-ink-500">Ships with {delivery.courier}{delivery.courier === "India Post" ? "" : " via Shiprocket"}.</p>}
+                {delivery.courier && chosenMethod?.id !== "instant" && <p className="text-xs text-ink-500">Ships with {delivery.courier} via Shiprocket.</p>}
                 {delivery.belowMinOrder && <p className="text-sm text-danger-600">{delivery.message}</p>}
                 <Button variant="brown" className="self-start" onClick={() => setStep(2)}>
                   Continue to payment

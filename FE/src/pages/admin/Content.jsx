@@ -11,6 +11,7 @@ import { useUrlParams } from "../../lib/admin";
 import { api } from "../../lib/api";
 import { clearQueryCache } from "../../lib/query";
 import { APPEARANCE_SLOTS } from "../../data/appearanceSlots";
+import { cn } from "../../lib/cn";
 
 const FAQ_TOPICS = [
   ["product", "Product"],
@@ -233,7 +234,7 @@ function SlotCard({ slot, override, onChange }) {
   }
   return (
     <li className="flex flex-col overflow-hidden rounded-lg border border-sand-400 bg-white">
-      <img src={shown} alt="" className="w-full bg-cream-200 object-cover" style={{ aspectRatio: slot.aspect }} />
+      <img src={shown} alt="" className={cn("w-full", slot.fit === "contain" ? "object-contain p-4" : "object-cover", slot.dark ? "bg-cocoa-950" : "bg-cream-200")} style={{ aspectRatio: slot.aspect }} />
       <div className="flex flex-1 flex-col gap-2 p-3">
         <div className="flex items-start justify-between gap-2">
           <div>

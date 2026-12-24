@@ -16,10 +16,10 @@ const PAYMENT_METHODS = ["razorpay"];
 const DELIVERY_METHODS = ["standard", "express", "instant"];
 // Razorpay dispute states (payment.dispute.* webhooks).
 const DISPUTE_STATUSES = ["open", "under_review", "action_required", "won", "lost", "closed"];
-const HISTORY_SOURCES = ["customer", "staff", "admin", "system", "razorpay", "shiprocket", "india_post"];
+const HISTORY_SOURCES = ["customer", "staff", "admin", "system", "razorpay", "shiprocket"];
 // Who carries the parcel. Empty = Shiprocket, or a courier entered by hand.
 // "local" = our own rider or a hyperlocal partner (instant delivery), entered by staff.
-const SHIPPING_PARTNERS = ["shiprocket", "india_post", "local"];
+const SHIPPING_PARTNERS = ["shiprocket", "local"];
 
 // Customers can cancel up to (not including) packing.
 const CUSTOMER_CANCELLABLE = ["payment_pending", "paid", "processing"];
@@ -148,7 +148,6 @@ const orderSchema = new mongoose.Schema(
       partner: { type: String, enum: SHIPPING_PARTNERS },
       shiprocketOrderId: String,
       shipmentId: String,
-      // India Post: the article number.
       awb: { type: String, index: { sparse: true } },
       courier: String,
       trackingUrl: String,
@@ -160,9 +159,6 @@ const orderSchema = new mongoose.Schema(
       volumetricWeightGrams: Number,
       courierId: String,
       bookedAt: Date,
-      // India Post: service code (SP / BP) and when the booking file was accepted.
-      service: String,
-      manifestedAt: Date,
       pickupScheduledAt: Date,
       pickupDate: String,
       // Booking failed (retry from the order panel) / booked but pickup or label still pending.
