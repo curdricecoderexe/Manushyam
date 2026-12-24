@@ -20,6 +20,7 @@ function adminOrderRoutes() {
   // Fulfilment: staff and admins. Refunds and delivery rules: admins only.
   router.get("/orders", ...staff, validate({ query: schemas.adminListQuery }), ctrl.listOrders);
   router.get("/orders/:id", ...staff, byId, ctrl.getOrder);
+  router.get("/orders/:id/mail", ...staff, byId, ctrl.orderMailLog);
   router.get("/orders/:id/invoice", ...staff, byId, ctrl.invoice);
   router.post("/orders/:id/status", ...staff, write, byId, validate({ body: schemas.statusUpdate }), ctrl.updateStatus);
   router.post("/orders/:id/shipment", ...staff, write, byId, validate({ body: schemas.bookShipment }), ctrl.retryShipment);

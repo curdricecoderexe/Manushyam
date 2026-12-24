@@ -2,6 +2,9 @@ const { Chat, ChatMessage } = require("../Models/Chat");
 const { User } = require("../Models/User");
 const { emit, evictFromRoom, userRoom, chatRoom, STAFF_ROOM, ADMIN_ROOM } = require("./realtime");
 const { notify } = require("./notifications");
+const { sendMail } = require("./mailer");
+const { enqueue } = require("./mailQueue");
+const { getEnv } = require("../Config/runtime");
 const { AppError } = require("../Utils/AppError");
 
 const MAX_MESSAGE = 2000;
@@ -125,7 +128,29 @@ async function postMessage(chatId, user, { body, clientId }) {
   if (chat.assignedTo) rooms.push(userRoom(chat.assignedTo._id));
   emit(rooms, "chat:message", msg.toPublic());
   if (chat.status === "pending") emit(STAFF_ROOM, "queue:updated", { chatId: String(chat._id) });
+  if (fromCustomer) mailSupport(chat, me, text);
   return msg;
+}
+
+// Every customer message in an open chat pings the support inbox. Staff replies don't.
+function mailSupport(chat, customer, body) {
+  const env = getEnv();
+  const to = env.SUPPORT_EMAIL || env.SMTP_USER;
+  if (!to) return;
+  enqueue("chat-support-ping", async () => {
+    const preview = body.length > 400 ? `${body.slice(0, 400)}…` : body;
+    const safe = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    await sendMail({
+      to,
+      subject: `Support chat — ${customer.name || "a customer"}${chat.orderNumber ? ` · order ${chat.orderNumber}` : ""}`,
+      heading: "New customer message",
+      bodyHtml: `<p style="margin:0">${safe(customer.name || "A customer")} wrote:</p>
+<blockquote style="margin:14px 0;padding:12px 16px;border-left:3px solid #8E5A1C;background:#FBF6EE;font-size:15px">${safe(preview)}</blockquote>
+<p style="margin:0"><a href="${env.APP_URL}/admin/support" style="color:#8E5A1C">Open the support desk</a></p>`,
+      text: `${customer.name || "A customer"} wrote:\n\n${preview}\n\n${env.APP_URL}/admin/support`,
+      meta: { purpose: "chat-ping", userId: customer._id },
+    });
+  });
 }
 
 async function acceptChat(chatId, user) {

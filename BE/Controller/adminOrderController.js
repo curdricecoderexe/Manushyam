@@ -1,6 +1,7 @@
 const { Order, IdempotencyKey } = require("../Models/Order");
 const { Review } = require("../Models/Review");
 const { CouponRedemption } = require("../Models/Coupon");
+const { MailLog } = require("../Models/MailLog");
 const { sendAdminCode, checkAdminCode } = require("../Services/adminOtp");
 const { DeliverySettings, PincodeRule, getDeliverySettings } = require("../Models/Delivery");
 const { User } = require("../Models/User");
@@ -61,6 +62,28 @@ async function listOrders(req, res) {
 
 async function getOrder(req, res) {
   res.json({ order: (await loadOrder(req.params.id)).toAdmin(), shiprocket: shiprocketConfigured() });
+}
+
+// The outgoing emails the system queued for this order — for admin visibility into what the customer
+// actually received (confirmation, shipped, delivered, cancellation, refund, invoice).
+async function orderMailLog(req, res) {
+  const order = await loadOrder(req.params.id);
+  const rows = await MailLog.find({ $or: [{ order: order._id }, { orderNumber: order.orderNumber }] })
+    .sort({ createdAt: -1 })
+    .limit(100)
+    .lean();
+  res.json({
+    mails: rows.map((r) => ({
+      id: String(r._id),
+      to: r.to,
+      subject: r.subject,
+      purpose: r.purpose,
+      status: r.status,
+      error: r.error,
+      createdAt: r.createdAt,
+      sentAt: r.sentAt,
+    })),
+  });
 }
 
 async function updateStatus(req, res) {
@@ -372,4 +395,4 @@ async function exportOrders(req, res) {
   res.json({ rows, truncated: list.length > MAX_EXPORT, limit: MAX_EXPORT });
 }
 
-module.exports = { exportPincodeRules, importPincodeRules, bulkPincodeRules, exportOrders, listOrders, getOrder, updateStatus, retryShipment, refund, refundChallenge, deleteOrderChallenge, deleteOrder, invoice, getDelivery, updateDelivery, listPincodeRules, createPincodeRule, updatePincodeRule, deletePincodeRule };
+module.exports = { exportPincodeRules, importPincodeRules, bulkPincodeRules, exportOrders, listOrders, getOrder, orderMailLog, updateStatus, retryShipment, refund, refundChallenge, deleteOrderChallenge, deleteOrder, invoice, getDelivery, updateDelivery, listPincodeRules, createPincodeRule, updatePincodeRule, deletePincodeRule };

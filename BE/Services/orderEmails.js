@@ -37,7 +37,7 @@ function send(order, { subject, heading, lead, extraHtml = "", attachments, purp
       bodyHtml: `<p style="margin:0">${lead}</p>${extraHtml}${summaryHtml(order)}${button(orderUrl(order), "View your order")}`,
       text: `${lead}\n\nOrder ${order.orderNumber} — total ${inr(order.amounts.total)}\n${orderUrl(order)}`,
       attachments: files,
-      meta: { purpose: `order-${purpose}`, orderNumber: order.orderNumber },
+      meta: { purpose: `order-${purpose}`, orderNumber: order.orderNumber, orderId: order._id, userId: order.user },
     });
   });
 }

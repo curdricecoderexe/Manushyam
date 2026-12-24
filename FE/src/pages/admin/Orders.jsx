@@ -484,6 +484,50 @@ function CopyChip({ icon, label, href, copy }) {
   );
 }
 
+const MAIL_STATUS = { sent: "green", captured: "blue", queued: "amber", failed: "red" };
+const MAIL_STATUS_LABEL = { sent: "Sent", captured: "Logged (no SMTP)", queued: "Queued", failed: "Failed" };
+const MAIL_PURPOSE_LABEL = {
+  "order-confirmed": "Order confirmed",
+  "order-shipped": "Shipped",
+  "order-delivered": "Delivered + invoice",
+  "order-cancelled": "Cancelled",
+  "order-refunded": "Refund notified",
+};
+
+function MailLogCard({ orderId }) {
+  const [mails, setMails] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    api(`/api/admin/orders/${orderId}/mail`)
+      .then((d) => !cancelled && setMails(d.mails))
+      .catch((err) => !cancelled && setError(err.message));
+    return () => { cancelled = true; };
+  }, [orderId]);
+  return (
+    <SectionCard title="Emails sent to the customer" icon={<Mail className="h-4 w-4" />}>
+      {error && <p role="alert" className="text-sm text-danger-600">{error}</p>}
+      {!mails ? (
+        <Skeleton className="h-16" />
+      ) : mails.length === 0 ? (
+        <p className="text-sm text-ink-500">No emails have been sent for this order yet.</p>
+      ) : (
+        <ul className="divide-y divide-sand-400 overflow-hidden rounded-md border border-sand-400">
+          {mails.map((m) => (
+            <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 bg-cream-50/40 px-3 py-2.5 text-sm">
+              <StatusPill tone={MAIL_STATUS[m.status] ?? "grey"}>{MAIL_STATUS_LABEL[m.status] ?? m.status}</StatusPill>
+              <span className="flex-1 font-medium text-cocoa-900">{MAIL_PURPOSE_LABEL[m.purpose] ?? m.subject}</span>
+              <span className="font-mono text-xs text-ink-500">{m.to}</span>
+              <span className="text-xs text-ink-500">{formatDateTime(m.sentAt || m.createdAt)}</span>
+              {m.error && <span className="basis-full text-xs text-danger-600">Error: {m.error}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </SectionCard>
+  );
+}
+
 function OrderPanel({ orderId, onChanged, onClose }) {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -695,6 +739,10 @@ function OrderPanel({ orderId, onChanged, onClose }) {
 
       <div className="px-5">
         <PaymentPanel order={order} isAdmin={isAdmin} onOrder={(updated, message) => applied(updated, message)} />
+      </div>
+
+      <div className="px-5">
+        <MailLogCard orderId={order.id} />
       </div>
 
       {(partner !== "local" || order.status === "delivered") && (

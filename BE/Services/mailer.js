@@ -1,6 +1,7 @@
 const nodemailer = require("nodemailer");
 const { getEnv } = require("../Config/runtime");
 const { logger } = require("../Utils/logger");
+const { MailLog } = require("../Models/MailLog");
 
 // In tests and in dev without SMTP, emails are captured here instead of being sent.
 const outbox = [];
@@ -45,17 +46,36 @@ function verifyTransport() {
 async function sendMail({ to, subject, heading, bodyHtml, text, meta, attachments, replyTo, headers }) {
   const env = getEnv();
   const message = { from: env.MAIL_FROM, to, subject, text, html: layout({ heading, bodyHtml }), ...(attachments ? { attachments } : {}), ...(replyTo ? { replyTo } : {}), ...(headers ? { headers } : {}) };
+  // One row per outgoing email, so admins can see what reached the customer. Never let a logging
+  // failure drop an email — the catch just logs and moves on.
+  let log;
+  try {
+    log = await MailLog.create({
+      to,
+      subject,
+      purpose: meta?.purpose ?? "generic",
+      orderNumber: meta?.orderNumber,
+      order: meta?.orderId,
+      user: meta?.userId,
+      status: "queued",
+    });
+  } catch (err) {
+    logger.warn({ err: err.message, subject }, "MailLog write failed");
+  }
   if (env.isTest || !env.mailEnabled) {
     outbox.push({ ...message, meta });
     if (outbox.length > 100) outbox.shift();
     if (!env.isTest) logger.info({ subject, meta }, "Email captured (no SMTP configured)");
+    if (log) await MailLog.updateOne({ _id: log._id }, { $set: { status: "captured" } }).catch(() => {});
     if (env.isTest) return;
+    return;
   }
   try {
-    await getTransport().sendMail(message);
+    const info = await getTransport().sendMail(message);
+    if (log) await MailLog.updateOne({ _id: log._id }, { $set: { status: "sent", sentAt: new Date(), messageId: info?.messageId } }).catch(() => {});
   } catch (err) {
-    // Never let an email failure break the request; it is logged for follow-up.
     logger.error({ err: err.message, subject }, "Email send failed");
+    if (log) await MailLog.updateOne({ _id: log._id }, { $set: { status: "failed", failedAt: new Date(), error: err.message.slice(0, 500) } }).catch(() => {});
   }
 }
 
