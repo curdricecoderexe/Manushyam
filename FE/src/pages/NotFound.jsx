@@ -22,7 +22,7 @@ export default function NotFound() {
           </Button>
         </div>
       </div>
-      <img src={jutePouch} alt="ManushyaM jute pouch with flowers" className="w-full rounded-b-lg rounded-t-[160px] border border-[#C9A063]" />
+      <img src={jutePouch} alt="Manushyam jute pouch with flowers" className="w-full rounded-b-lg rounded-t-[160px] border border-[#C9A063]" />
     </div>
   );
 }

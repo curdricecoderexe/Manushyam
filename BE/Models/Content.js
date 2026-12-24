@@ -49,6 +49,10 @@ const pageSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// Social profiles shown as icons in the storefront footer. An empty link hides that icon.
+const SOCIAL_NETWORKS = ["instagram", "facebook", "youtube", "x", "linkedin", "pinterest"];
+const socialSchema = new mongoose.Schema(Object.fromEntries(SOCIAL_NETWORKS.map((k) => [k, { type: String, maxlength: 200, default: "" }])), { _id: false });
+
 // One document (`_id: "site"`) of storefront settings editable by admins.
 const settingsSchema = new mongoose.Schema(
   {
@@ -57,6 +61,7 @@ const settingsSchema = new mongoose.Schema(
     heroSubline: { type: String, maxlength: 120, default: "" },
     rating: { value: { type: Number, min: 0, max: 5, default: 4.8 }, source: { type: String, maxlength: 60, default: "on Amazon & Flipkart" } },
     trustedBy: { type: String, maxlength: 120, default: "" },
+    social: { type: socialSchema, default: () => ({}) },
   },
   { timestamps: true }
 );
@@ -99,16 +104,17 @@ async function getAppearance() {
 }
 
 const SETTINGS_DEFAULTS = {
-  announcements: ["Free Shipping on all orders", "COD Available", "Razorpay Secure Payments", "Shiprocket Shipping"],
+  announcements: ["Delivery across India", "COD Available", "Razorpay Secure Payments", "Shiprocket Shipping"],
   heroSubline: "Fix falling hairs after 3rd application",
   rating: { value: 4.8, source: "on Amazon & Flipkart" },
   trustedBy: "Trusted by 10,000+ customers across India",
+  social: Object.fromEntries(SOCIAL_NETWORKS.map((k) => [k, ""])),
 };
 
 async function getSettings() {
   const doc = await Settings.findById("site").lean();
   const { _id, __v, createdAt, ...rest } = doc ?? {};
-  return { ...SETTINGS_DEFAULTS, ...rest };
+  return { ...SETTINGS_DEFAULTS, ...rest, social: { ...SETTINGS_DEFAULTS.social, ...rest.social } };
 }
 
-module.exports = { HeroSlide, Faq, Page, Settings, Appearance, FAQ_TOPICS, APPEARANCE_SLOTS, SETTINGS_DEFAULTS, getSettings, getAppearance, toPublic };
+module.exports = { HeroSlide, Faq, Page, Settings, Appearance, FAQ_TOPICS, APPEARANCE_SLOTS, SOCIAL_NETWORKS, SETTINGS_DEFAULTS, getSettings, getAppearance, toPublic };

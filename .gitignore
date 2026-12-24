@@ -12,3 +12,9 @@ test-results/
 # Local credentials: never commit
 admin.txt
 
+
+# Uploaded images (stored on the server, not in git)
+BE/uploads/
+
+# Server-only MongoDB passwords
+deploy/mongo.env

@@ -15,17 +15,17 @@ export default function About() {
   const lineup = useAppearance("aboutLineup");
   return (
     <>
-      <Seo title="About ManushyaM" description="ManushyaM is curatively prepared using a 5000-year-old KASHAYAM Ayurvedic process — rooted in Ayurveda, inspired by nature." path="/about" />
+      <Seo title="About Us" description="Manushyam is curatively prepared using a 5000-year-old KASHAYAM Ayurvedic process — rooted in Ayurveda, inspired by nature." path="/about" />
 
       <section className="mx-auto max-w-[1320px] px-4 pt-8 md:px-6">
         <div className="grid items-center gap-8 rounded-xl border border-sand-400 bg-grad-cream p-7 md:grid-cols-2 lg:p-14">
           <div className="flex flex-col items-center gap-[18px] text-center lg:px-10">
             <SproutMark className="h-[26px] w-10" />
             <span className="text-eyebrow uppercase text-cocoa-900">Our Philosophy</span>
-            <h1 className="font-display text-[clamp(42px,4.8vw,66px)] leading-[1.05]">About ManushyaM</h1>
+            <h1 className="font-display text-[clamp(42px,4.8vw,66px)] leading-[1.05]">About Manushyam</h1>
             <LotusDivider />
             <p className="max-w-[480px] text-left text-[17px] leading-[1.75]">
-              ManushyaM is curatively prepared using a 5000-year-old KASHAYAM Ayurvedic process. We offer the purest, natural solution that aims to enhance yourself, encouraging you to embrace a radiant and healthier you.
+              Manushyam is curatively prepared using a 5000-year-old KASHAYAM Ayurvedic process. We offer the purest, natural solution that aims to enhance yourself, encouraging you to embrace a radiant and healthier you.
             </p>
             <div className="mt-1.5 flex flex-wrap justify-center gap-3.5">
               <Link to="/solutions?for=men" className={buttonVariants({ variant: "goldSm" })}>
@@ -54,7 +54,7 @@ export default function About() {
             Inspired by Nature.
           </h2>
           <LotusDivider />
-          <p className="leading-[1.75]">ManushyaM is born from the timeless wisdom of Ayurveda and a deep respect for nature’s intelligence. Our journey began with a simple belief — that true care nurtures from the root.</p>
+          <p className="leading-[1.75]">Manushyam is born from the timeless wisdom of Ayurveda and a deep respect for nature’s intelligence. Our journey began with a simple belief — that true care nurtures from the root.</p>
           <p className="leading-[1.75]">
             We blend ancient knowledge with modern understanding to craft therapies that honour your hair, your wellbeing, and our planet. Every formula is a tribute to mindful living, sustainable choices, and generations of holistic healing.
           </p>
@@ -63,7 +63,7 @@ export default function About() {
 
       <section aria-labelledby="why-title" className="container-page pt-[88px]">
         <h2 id="why-title" className="mb-8 text-center font-sans text-sm font-semibold uppercase tracking-[0.18em] text-gold-700">
-          Why ManushyaM
+          Why Manushyam
         </h2>
         <ul className="grid grid-cols-2 gap-y-6 md:grid-cols-3 lg:grid-cols-5">
           {WHY_MANUSHYAM.map((w, i) => (
@@ -101,7 +101,7 @@ export default function About() {
         <SproutMark className="absolute -left-8 top-2.5 h-[200px] w-[200px] text-gold-500/20" strokeWidth={0.5} />
         <SproutMark className="absolute -bottom-10 -right-8 h-[200px] w-[200px] text-gold-500/20" strokeWidth={0.5} />
         <p className="relative mx-auto max-w-[900px] font-serif text-[clamp(22px,2.2vw,28px)] leading-normal">
-          At ManushyaM, we don’t just create therapies.
+          At Manushyam, we don’t just create therapies.
           <br />
           <span className="text-[1.2em]">We preserve a legacy of healing, and share it with you.</span>
         </p>

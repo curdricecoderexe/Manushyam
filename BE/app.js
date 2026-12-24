@@ -4,6 +4,8 @@ const cors = require("cors");
 const cookieParser = require("cookie-parser");
 const pinoHttp = require("pino-http");
 const compression = require("compression");
+const { uploadRoot } = require("./Services/uploads");
+const { AppError } = require("./Utils/AppError");
 
 const { logger } = require("./Utils/logger");
 const { requestId } = require("./Middleware/requestId");
@@ -84,6 +86,18 @@ function createApp(env) {
   // and outside the global limiter (they have their own).
   app.use("/api/webhooks", webhookRoutes());
 
+  // Uploaded images (Services/uploads.js). Names are random and never reused, so they cache for a year.
+  app.use(
+    "/uploads",
+    express.static(uploadRoot(env), {
+      index: false,
+      dotfiles: "deny",
+      immutable: true,
+      maxAge: "365d",
+    })
+  );
+  app.use("/uploads", (req, res, next) => next(AppError.notFound("Image not found")));
+
   app.use(express.json({ limit: "256kb" }));
   app.use(express.urlencoded({ extended: false, limit: "64kb" }));
   app.use(cookieParser());
@@ -93,7 +107,7 @@ function createApp(env) {
   app.use(accessMonitor);
 
   app.use(healthRoutes);
-  app.get("/", (req, res) => res.json({ name: "ManushyaM API", status: "ok" }));
+  app.get("/", (req, res) => res.json({ name: "Manushyam API", status: "ok" }));
 
   // Analytics beacons have their own limits (see Routes/analytics.js), so they sit before the global one.
   app.use("/api/analytics", analyticsRoutes(env));

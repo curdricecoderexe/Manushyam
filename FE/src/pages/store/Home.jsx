@@ -12,7 +12,8 @@ import { buttonVariants } from "../../components/ui/button-variants";
 import { ArrowIcon } from "../../components/ui/button";
 import { useQuery } from "../../lib/query";
 import { cn, formatPaise } from "../../lib/cn";
-import { HOME_FEATURES, RITUAL_STEPS, TESTIMONIAL } from "../../data/content";
+import { HOME_FEATURES, RITUAL_STEPS } from "../../data/content";
+import { Testimonials } from "../../components/home/Testimonials";
 import { useAppearance } from "../../lib/appearance";
 
 
@@ -59,9 +60,9 @@ export default function Home() {
   return (
     <>
       <Seo
-        description="Ayurvedic anti-hair-fall therapy for men and women, crafted with the 5000-year-old KASHAYAM process. Free shipping, COD available."
+        description="Ayurvedic anti-hair-fall therapy for men and women, crafted with the 5000-year-old KASHAYAM process. Delivery across India, COD available."
         path="/"
-        jsonLd={siteJsonLd({ email: CONTACT.careEmail, phone: `+${CONTACT.whatsapp}` })}
+        jsonLd={siteJsonLd({ email: CONTACT.careEmail, phone: `+${CONTACT.whatsapp}`, social: settings?.social })}
       />
 
       {content.data ? (
@@ -127,7 +128,7 @@ export default function Home() {
       <section aria-labelledby="ritual-title" className="container-page pt-8">
         <div className="rounded-lg border border-sand-400 bg-cream-200 px-5 pb-9 pt-8 lg:px-12">
           <LineLabel className="mb-7">
-            <span id="ritual-title">The ManushyaM Ritual</span>
+            <span id="ritual-title">The Manushyam Ritual</span>
           </LineLabel>
           <ol className="grid gap-6 md:grid-cols-3">
             {RITUAL_STEPS.map((r) => (
@@ -144,25 +145,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section aria-label="Customer review" className="container-page pb-24 pt-8">
-        <figure className="flex flex-wrap items-center justify-between gap-6 rounded-lg border border-sand-400 bg-cream-200 px-5 py-7 lg:px-12">
-          <div className="flex flex-[1_1_520px] items-start gap-[22px]">
-            <span aria-hidden="true" className="font-display text-[96px] leading-[0.8] text-gold-600">
-              “
-            </span>
-            <blockquote className="font-serif text-[clamp(18px,1.7vw,22px)] leading-normal text-cocoa-900">{TESTIMONIAL.quote}</blockquote>
-          </div>
-          <figcaption className="flex flex-col gap-1.5">
-            <span className="flex gap-[3px]" role="img" aria-label="Rated 5 out of 5">
-              {Array.from({ length: 5 }, (_, i) => (
-                <Star key={i} className="h-5 w-5" />
-              ))}
-            </span>
-            <span className="text-sm font-semibold uppercase tracking-[0.16em] text-cocoa-900">{TESTIMONIAL.name}</span>
-            <span className="text-[13px] text-ink-500">Verified Customer</span>
-          </figcaption>
-        </figure>
-      </section>
+      <Testimonials />
     </>
   );
 }

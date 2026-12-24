@@ -29,7 +29,7 @@ async function start() {
   await loadIntegrationOverrides({ force: true }).catch((err) => logger.error({ err: err.message }, "Couldn't load saved integration settings — using the environment"));
   startIntegrationSync();
   const server = app.listen(env.PORT, () => {
-    logger.info({ port: env.PORT, env: env.NODE_ENV, payments: razorpayConfigured(env) ? `razorpay (${razorpayMode(env)})` : "cod only" }, "ManushyaM API listening");
+    logger.info({ port: env.PORT, env: env.NODE_ENV, payments: razorpayConfigured(env) ? `razorpay (${razorpayMode(env)})` : "cod only" }, "Manushyam API listening");
   });
   // Live chat + notification push share the HTTP server (path /socket.io).
   const io = attachSocketServer(server, env);

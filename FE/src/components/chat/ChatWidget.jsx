@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useMatch, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { MessageCircle, X, Send } from "lucide-react";
 import { useAuth } from "../../auth/context";
 import { FaqAssistant, SupportLine } from "./FaqAssistant";
@@ -7,6 +7,8 @@ import { useSupportChat } from "./useSupportChat";
 import { OPEN_CHAT_EVENT } from "../../lib/chat";
 import { buttonVariants } from "../ui/button-variants";
 import { cn } from "../../lib/cn";
+import { ContactDock } from "../layout/ContactDock";
+import { TAB_BAR_OFFSET, dockItem, dockLabel } from "../../lib/dock";
 
 const MAX = 2000;
 const time = (iso) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
@@ -29,7 +31,7 @@ function Message({ m }) {
   const mine = m.senderRole === "customer";
   return (
     <li className={cn("flex max-w-[85%] flex-col gap-0.5", mine ? "items-end self-end" : "items-start self-start")}>
-      {!mine && <span className="px-1 text-[11px] text-ink-500">{m.senderName ?? "ManushyaM"}</span>}
+      {!mine && <span className="px-1 text-[11px] text-ink-500">{m.senderName ?? "Manushyam"}</span>}
       <span className={cn("whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-sm", mine ? "rounded-br-sm bg-brown-700 text-white" : "rounded-bl-sm border border-sand-400 bg-white text-cocoa-900", m.pending && "opacity-70")}>
         {m.body}
       </span>
@@ -167,7 +169,6 @@ export function ChatWidget() {
   const { status, user } = useAuth();
   const location = useLocation();
   const [params] = useSearchParams();
-  const onProductPage = useMatch("/solutions/:slug");
   const [open, setOpen] = useState(() => params.get("chat") === "open");
   const [orderNumber, setOrderNumber] = useState(null);
   const [view, setView] = useState(() => (params.get("chat") === "open" ? "team" : "assistant"));
@@ -185,7 +186,8 @@ export function ChatWidget() {
     return () => window.removeEventListener(OPEN_CHAT_EVENT, onOpen);
   }, []);
 
-  if (status === "authenticated" && user.role !== "customer") return null;
+  // Staff don’t get the support chat, only the WhatsApp tab.
+  if (status === "authenticated" && user.role !== "customer") return <ContactDock />;
 
   const toTeam = (question) => {
     setDraft(question);
@@ -193,7 +195,7 @@ export function ChatWidget() {
   };
   const toAssistant = () => setView("assistant");
   const assistant = <FaqAssistant log={log} setLog={setLog} signedIn={customer} onLiveChat={toTeam} />;
-  const panelProps = { open, onClose: () => setOpen(false), onToggle: () => setOpen((o) => !o), onProductPage: Boolean(onProductPage) };
+  const panelProps = { open, onClose: () => setOpen(false), onToggle: () => setOpen((o) => !o) };
   return customer ? (
     <CustomerChat {...panelProps} orderNumber={orderNumber} view={view} assistant={assistant} draft={draft} onAssistant={toAssistant} />
   ) : (
@@ -228,7 +230,7 @@ function BackToAssistant({ onClick }) {
 }
 
 // Signed-in customer: one conversation state shared by the launcher badge and the panel.
-function CustomerChat({ open, onClose, onToggle, onProductPage, orderNumber, view, assistant, draft, onAssistant }) {
+function CustomerChat({ open, onClose, onToggle, orderNumber, view, assistant, draft, onAssistant }) {
   const support = useSupportChat({ enabled: true, open });
   const { markRead, unread, chat } = support;
   // A conversation that is already going on is what the customer wants to see.
@@ -251,7 +253,7 @@ function CustomerChat({ open, onClose, onToggle, onProductPage, orderNumber, vie
     onToggle();
   };
   return (
-    <Shell open={open} onClose={close} onToggle={toggle} onProductPage={onProductPage} badge={open ? 0 : unread}>
+    <Shell open={open} onClose={close} onToggle={toggle} badge={open ? 0 : unread}>
       {showAssistant ? (
         assistant
       ) : (
@@ -264,36 +266,40 @@ function CustomerChat({ open, onClose, onToggle, onProductPage, orderNumber, vie
   );
 }
 
-// Launcher button + panel frame.
-function Shell({ open, onClose, onToggle, onProductPage, badge = 0, children }) {
+// Launcher (in the contact dock) + panel frame.
+function Shell({ open, onClose, onToggle, badge = 0, children }) {
   return (
     <>
-      <button
-        type="button"
-        aria-label={open ? "Close support chat" : `Chat with ManushyaM support${badge ? `, ${badge} new` : ""}`}
-        aria-expanded={open}
-        aria-controls="support-chat"
-        onClick={onToggle}
-        className={cn("fixed bottom-6 right-6 z-40 flex h-[60px] w-[60px] items-center justify-center rounded-full bg-brown-700 text-white shadow-lg transition-transform hover:scale-105", onProductPage && "max-md:bottom-[100px]")}
-      >
-        {open ? <X className="h-6 w-6" aria-hidden="true" /> : <MessageCircle className="h-7 w-7" strokeWidth={1.6} aria-hidden="true" />}
-        {badge > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger-600 px-1 text-[11px] font-semibold text-white" aria-hidden="true">
-            {badge}
-          </span>
-        )}
-      </button>
+      <ContactDock>
+        <button
+          type="button"
+          aria-label={open ? "Close support chat" : `Chat with Manushyam support${badge ? `, ${badge} new` : ""}`}
+          aria-expanded={open}
+          aria-controls="support-chat"
+          onClick={onToggle}
+          className={dockItem("chat")}
+        >
+          {open ? <X className="h-6 w-6" aria-hidden="true" /> : <MessageCircle className="h-6 w-6" strokeWidth={1.8} aria-hidden="true" />}
+          {badge > 0 && (
+            <span className="absolute -left-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger-600 px-1 text-[11px] font-semibold text-white ring-2 ring-cream-50" aria-hidden="true">
+              {badge}
+            </span>
+          )}
+          <span className={dockLabel}>{open ? "Close" : "Chat"}</span>
+        </button>
+      </ContactDock>
       {open && (
         <section
           id="support-chat"
           role="dialog"
-          aria-label="ManushyaM support chat"
-          className="fixed inset-x-0 bottom-0 z-50 flex h-[85vh] flex-col overflow-hidden rounded-t-xl border border-sand-400 bg-cream-50 shadow-xl sm:inset-x-auto sm:bottom-[100px] sm:right-[68px] sm:h-[540px] sm:max-h-[calc(100vh-124px)] sm:w-[380px] sm:rounded-xl"
+          aria-label="Manushyam support chat"
+          style={{ "--dock": TAB_BAR_OFFSET }}
+          className="fixed inset-x-0 bottom-[var(--dock)] z-50 flex h-[calc(85vh-var(--dock))] flex-col overflow-hidden rounded-t-xl border border-sand-400 bg-cream-50 shadow-xl md:inset-x-auto md:bottom-auto md:right-16 md:top-1/2 md:h-[540px] md:max-h-[calc(100vh-48px)] md:w-[380px] md:-translate-y-1/2 md:rounded-xl"
           onKeyDown={(e) => e.key === "Escape" && onClose()}
         >
           <header className="flex items-center justify-between bg-brown-700 px-4 py-3 text-white">
             <div>
-              <h2 className="font-serif text-lg text-white">ManushyaM Support</h2>
+              <h2 className="font-serif text-lg text-white">Manushyam Support</h2>
               <p className="text-xs text-white/80">Ayurvedic hair-care help, 9 am – 7 pm</p>
             </div>
             <button type="button" aria-label="Close support chat" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10">

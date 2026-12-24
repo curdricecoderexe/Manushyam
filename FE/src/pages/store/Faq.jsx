@@ -35,7 +35,7 @@ export default function Faq() {
 
   return (
     <>
-      <Seo title="Frequently Asked Questions" description="Answers about the ManushyaM ritual, ingredients, orders, Cash on Delivery and returns." path="/faq" jsonLd={jsonLd} />
+      <Seo title="Frequently Asked Questions" description="Answers about the Manushyam ritual, ingredients, orders, Cash on Delivery and returns." path="/faq" jsonLd={jsonLd} />
 
       <section className="border-b border-sand-400 bg-[linear-gradient(180deg,#FBF3E6_0%,#F3E5CF_100%)] px-4 pb-14 pt-16 text-center">
         <span className="eyebrow">Help Centre</span>

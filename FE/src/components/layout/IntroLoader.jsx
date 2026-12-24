@@ -63,7 +63,7 @@ export function IntroLoader() {
   return (
     <div
       role="status"
-      aria-label="Loading ManushyaM"
+      aria-label="Loading Manushyam"
       className="fixed inset-0 z-[100] flex flex-col items-center justify-center transition-[background-color,opacity] duration-700 ease-brand"
       style={{
         background: phase === "glide" ? "transparent" : "radial-gradient(70% 60% at 50% 42%, #FFFDF8 0%, #FBF6EE 55%, #F4E8D6 100%)",
@@ -79,7 +79,7 @@ export function IntroLoader() {
         <img
           ref={logoRef}
           src={logo}
-          alt="ManushyaM"
+          alt="Manushyam"
           className="relative w-[min(78vw,560px)] origin-center transition-transform ease-brand"
           style={{ transitionDuration: `${GLIDE_MS}ms`, ...(glide ?? {}), opacity: phase === "glide" && !glide ? 0 : 1 }}
         />

@@ -1,7 +1,7 @@
 // Main navigation. "Solutions" replaces "Shop for the Pain" per the design deck.
 export const NAV_ITEMS = [
   { key: "home", label: "Home", to: "/" },
-  { key: "about", label: "About ManushyaM", to: "/about" },
+  { key: "about", label: "About Manushyam", to: "/about" },
   { key: "solutions", label: "Solutions", to: "/solutions", hasMenu: true },
   { key: "ingredients", label: "Ingredients", to: "/ingredients" },
   { key: "blog", label: "Blogs & Reviews", to: "/blog" },
@@ -10,7 +10,7 @@ export const NAV_ITEMS = [
 ];
 
 export const ANNOUNCEMENTS = [
-  { icon: "truck", text: "Free Shipping on all orders" },
+  { icon: "truck", text: "Delivery across India" },
   { icon: "cash", text: "COD Available" },
   { icon: "lock", text: "Razorpay Secure Payments" },
   { icon: "box", text: "Shiprocket Shipping" },
@@ -53,7 +53,7 @@ export const FOOTER_LINKS = [
   {
     title: "Company",
     links: [
-      { label: "About ManushyaM", to: "/about" },
+      { label: "About Manushyam", to: "/about" },
       { label: "Our Ingredients", to: "/ingredients" },
       { label: "Blogs & Reviews", to: "/blog" },
       { label: "Privacy Policy", to: "/policies/privacy" },

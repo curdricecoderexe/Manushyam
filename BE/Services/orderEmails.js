@@ -72,7 +72,7 @@ function orderDelivered(order) {
     subject: `Order ${order.orderNumber} delivered`,
     heading: "Delivered",
     lead: `${greet(order)} your order has been delivered. Your GST invoice is attached. Apply as directed and let us know how your ritual goes.`,
-    attachments: order.invoiceNumber ? async () => [{ filename: `ManushyaM-invoice-${order.orderNumber}.pdf`, content: await buildInvoicePdf(order), contentType: "application/pdf" }] : undefined,
+    attachments: order.invoiceNumber ? async () => [{ filename: `Manushyam-invoice-${order.orderNumber}.pdf`, content: await buildInvoicePdf(order), contentType: "application/pdf" }] : undefined,
   });
 }
 

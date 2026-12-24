@@ -30,7 +30,7 @@ export function ProtectedRoute({ roles, children }) {
     return (
       <div className="container-page flex min-h-[50vh] flex-col items-start justify-center gap-4 py-16">
         <h1 className="text-4xl">You don’t have access to this page</h1>
-        <p>This area is for the ManushyaM team. If you think this is a mistake, contact your administrator.</p>
+        <p>This area is for the Manushyam team. If you think this is a mistake, contact your administrator.</p>
       </div>
     );
   }

@@ -41,9 +41,9 @@ async function exportUserData(userId) {
   const messages = await ChatMessage.find({ chat: { $in: chats.map((c) => c._id) } }).sort({ createdAt: 1 }).lean();
 
   return {
-    format: "ManushyaM personal data export",
+    format: "Manushyam personal data export",
     generatedAt: new Date().toISOString(),
-    note: "Everything ManushyaM holds about your account. Payment card/UPI details are held by Razorpay, never by us. Website analytics are not linked to your account.",
+    note: "Everything Manushyam holds about your account. Payment card/UPI details are held by Razorpay, never by us. Website analytics are not linked to your account.",
     profile: { ...user.toPublic(), lastLoginAt: user.lastLoginAt ?? null },
     addresses: addresses.map((a) => a.toPublic()),
     orders: orders.map((o) => {

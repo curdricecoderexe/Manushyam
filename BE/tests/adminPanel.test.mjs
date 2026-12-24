@@ -79,7 +79,7 @@ describe("users", () => {
     expect(res.body.user).toMatchObject({ email: "meera@example.com", role: "staff", isActive: true });
     await drainMailQueue();
     const invite = outbox.find((m) => m.to === "meera@example.com");
-    expect(invite.subject).toBe("Your ManushyaM account is ready");
+    expect(invite.subject).toBe("Your Manushyam account is ready");
     expect(invite.html).toContain("/forgot-password");
     expect((await request(app).post("/api/admin/users").set(auth).send({ name: "Again", email: "meera@example.com" })).status).toBe(409);
     expect((await request(app).post("/api/admin/users").set(auth).send({ name: "X", email: "bad" })).status).toBe(400);
@@ -184,8 +184,8 @@ describe("appearance", () => {
     const admin = await registerAs(app, "admin");
     const auth = bearer(admin.accessToken);
     expect((await request(app).get("/api/appearance")).body).toEqual({ slots: {} });
-    const set = await request(app).put("/api/admin/appearance/authPanel").set(auth).send({ url: "https://res.cloudinary.com/x/image/upload/a.jpg", alt: "Herbs" });
-    expect(set.body.slots.authPanel).toEqual({ url: "https://res.cloudinary.com/x/image/upload/a.jpg", alt: "Herbs" });
+    const set = await request(app).put("/api/admin/appearance/authPanel").set(auth).send({ url: "/uploads/content/a.jpg", alt: "Herbs" });
+    expect(set.body.slots.authPanel).toEqual({ url: "/uploads/content/a.jpg", alt: "Herbs" });
     expect((await request(app).get("/api/appearance")).body.slots.authPanel.alt).toBe("Herbs");
     expect((await request(app).put("/api/admin/appearance/notASlot").set(auth).send({ url: "https://x.y/a.jpg" })).status).toBe(400);
     expect((await request(app).put("/api/admin/appearance/blogHero").set(auth).send({ url: "javascript:alert(1)" })).status).toBe(400);
@@ -275,6 +275,34 @@ describe("sales analytics", () => {
       { method: "cod", orders: 3, revenue: 140000, aov: 70000 },
     ]);
     expect(rto).toMatchObject({ delivered: 3, rto: 1, codRto: 1, rate: 0.25 });
+  });
+
+  it("serves dashboard insights: an IST weekday × hour heatmap, a state mix and the order funnel", async () => {
+    const admin = await registerAs(app, "admin");
+    const c = (await registerUser(app)).user.id;
+    // Wednesday 2026-12-16, 10:30 India time.
+    const at = new Date("2026-12-16T05:00:00Z");
+    await order(c, { status: "delivered", extra: { createdAt: at, history: [{ status: "shipped", at }, { status: "delivered", at }] } });
+    await order(c, { status: "shipped", extra: { createdAt: at, address: { fullName: "A B", phone: "9876543210", line1: "x", city: "Chennai", state: "Tamil Nadu", pincode: "600001" } } });
+    await order(c, { status: "payment_pending", confirmed: false, extra: { createdAt: at } });
+
+    const auth = bearer(admin.accessToken);
+    expect((await request(app).get("/api/admin/analytics/insights").set(bearer((await registerAs(app, "staff")).accessToken))).status).toBe(403);
+    const res = await request(app).get("/api/admin/analytics/insights?from=2026-12-01&to=2026-12-20").set(auth);
+    expect(res.status).toBe(200);
+    expect(res.body.heatmap).toHaveLength(7);
+    expect(res.body.heatmap[3][10]).toBe(2);
+    expect(res.body.heatmap.flat().reduce((a, b) => a + b, 0)).toBe(2);
+    expect(res.body.states).toEqual([
+      { state: "Karnataka", orders: 1, revenue: 49900 },
+      { state: "Tamil Nadu", orders: 1, revenue: 49900 },
+    ]);
+    expect(res.body.funnel).toEqual([
+      { stage: "placed", count: 3 },
+      { stage: "confirmed", count: 2 },
+      { stage: "shipped", count: 2 },
+      { stage: "delivered", count: 1 },
+    ]);
   });
 
   it("groups long ranges by month, validates ranges and exports a PDF", async () => {

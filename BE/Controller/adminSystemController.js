@@ -1,6 +1,6 @@
 const { Appearance, getAppearance } = require("../Models/Content");
 const { AuditLog } = require("../Models/AuditLog");
-const { salesReport } = require("../Services/salesAnalytics");
+const { salesReport, dashboardInsights } = require("../Services/salesAnalytics");
 const { buildSalesPdf } = require("../Services/salesReportPdf");
 const { audit } = require("../Services/audit");
 
@@ -36,6 +36,11 @@ async function resetSlot(req, res) {
 async function sales(req, res) {
   res.set("Cache-Control", "no-store");
   res.json(await salesReport(req.validatedQuery));
+}
+
+async function insights(req, res) {
+  res.set("Cache-Control", "no-store");
+  res.json(await dashboardInsights(req.validatedQuery));
 }
 
 async function salesPdf(req, res) {
@@ -82,4 +87,4 @@ async function auditLogs(req, res) {
   });
 }
 
-module.exports = { publicAppearance, getAppearanceAdmin, setSlot, resetSlot, sales, salesPdf, auditLogs };
+module.exports = { publicAppearance, getAppearanceAdmin, setSlot, resetSlot, sales, insights, salesPdf, auditLogs };

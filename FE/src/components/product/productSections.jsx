@@ -65,7 +65,7 @@ export function infoSections(product) {
     {
       id: "shipping",
       label: "Shipping & COD",
-      content: prose(["Free shipping on all orders, shipped via Shiprocket within 24 hours.", "Cash on Delivery available on serviceable PIN codes.", "GST invoice included with every order."]),
+      content: prose(["Shipped via Shiprocket within 24 hours. Shipping charges depend on your location and are shown at checkout.", "Cash on Delivery available on serviceable PIN codes.", "GST invoice included with every order."]),
     },
     product.faqs.length && {
       id: "faq",

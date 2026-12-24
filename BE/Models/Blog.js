@@ -20,7 +20,7 @@ const blogPostSchema = new mongoose.Schema(
     coverImage: { _id: false, url: String, alt: { type: String, default: "" } },
     category: { type: mongoose.Schema.Types.ObjectId, ref: "BlogCategory" },
     tags: { type: [{ type: String, trim: true, lowercase: true, maxlength: 30 }], default: [] },
-    author: { _id: false, name: { type: String, default: "ManushyaM Ayurveda Team", maxlength: 60 }, avatar: String },
+    author: { _id: false, name: { type: String, default: "Manushyam Ayurveda Team", maxlength: 60 }, avatar: String },
     isFeatured: { type: Boolean, default: false },
     status: { type: String, enum: ["draft", "published"], default: "draft" },
     // A published post with a future publishAt is scheduled: hidden until then.
@@ -50,7 +50,7 @@ blogPostSchema.methods.toCard = function toCard() {
     excerpt: this.excerpt ?? "",
     coverImage: this.coverImage?.url ? { url: this.coverImage.url, alt: this.coverImage.alt || "" } : null,
     category: categoryView(this.category),
-    author: { name: this.author?.name ?? "ManushyaM Ayurveda Team", avatar: this.author?.avatar ?? null },
+    author: { name: this.author?.name ?? "Manushyam Ayurveda Team", avatar: this.author?.avatar ?? null },
     publishedAt: this.publishAt,
     readMinutes: this.readMinutes,
     isFeatured: this.isFeatured,

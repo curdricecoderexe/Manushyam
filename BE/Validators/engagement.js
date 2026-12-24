@@ -22,12 +22,12 @@ const orderNumber = z
   .trim()
   .toUpperCase()
   .regex(/^MM\d{6}-[A-Z0-9]{5}$/, "Invalid order");
-// Images: https (Cloudinary/CDN) or a site-relative /images/ path.
+// Images: https, a bundled /images/ path or an uploaded /uploads/ path.
 const imageUrl = z
   .string()
   .trim()
   .max(500)
-  .refine((u) => /^https:\/\/[^\s"'<>]+$/.test(u) || /^\/images\/[\w\-./]+$/.test(u), "Use an https image URL or /images/… path");
+  .refine((u) => /^https:\/\/[^\s"'<>]+$/.test(u) || /^\/(images|uploads)\/[\w\-./]+$/.test(u), "Use an https image URL or /images/… path");
 // Honeypot: real people never see or fill this field.
 const honeypot = z.string().max(200).optional();
 
@@ -60,7 +60,7 @@ const schemas = {
   reviewCreate: z.object({ orderNumber, productSlug: slug, rating, title: reviewTitle, body: reviewBody }).strict(),
   reviewUpdate: z.object({ rating: rating.optional(), title: reviewTitle, body: reviewBody.optional() }).strict(),
   adminReviewsQuery: z
-    .object({ status: z.enum(["published", "hidden"]).optional(), rating: z.coerce.number().int().min(1).max(5).optional(), product: slug.optional(), page })
+    .object({ status: z.enum(["pending", "published", "hidden"]).optional(), rating: z.coerce.number().int().min(1).max(5).optional(), product: slug.optional(), page })
     .strict(),
   moderate: z.object({ status: z.enum(["published", "hidden"]), note: z.string().trim().max(200).optional() }).strict(),
 

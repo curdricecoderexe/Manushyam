@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { ArrowLeft, Plus, Trash2, Upload, ArrowUp, Eye, PenLine, PackagePlus } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Upload, ArrowUp, Eye, PenLine, PackagePlus, Columns2 } from "lucide-react";
 import { AdminPage, Panel } from "../../components/admin/AdminPage";
 import { ProductPreview, PublishChecklist } from "../../components/admin/ProductPreview";
 import { AdjustStockDialog, StockHistory, StockLevelPill } from "../../components/admin/StockPanel";
@@ -125,7 +125,9 @@ function Editor({ id, initial, isAdmin }) {
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [view, setView] = useState("edit"); // below xl: edit form or preview
+  // edit: form only · split: form + real-size phone preview (wide screens; acts as edit below xl) ·
+  // preview: the full-width preview with device sizes.
+  const [view, setView] = useState("split");
   const [adjusting, setAdjusting] = useState(null); // saved variant whose stock is being adjusted
   const [ledgerVersion, setLedgerVersion] = useState(0);
 
@@ -199,7 +201,7 @@ function Editor({ id, initial, isAdmin }) {
       const { image } = await api("/api/admin/uploads", { method: "POST", body: fd });
       set({ images: [...form.images, { url: image.url, alt: form.name }] });
     } catch (err2) {
-      setServerErrors([err2.code === "UPLOADS_UNAVAILABLE" ? "Image uploads aren’t configured yet — paste an image URL instead." : err2.message]);
+      setServerErrors([err2.message]);
     } finally {
       setUploading(false);
     }
@@ -242,19 +244,26 @@ function Editor({ id, initial, isAdmin }) {
         </Link>
       }
     >
-      <div role="group" aria-label="Editor view" className="flex self-start rounded-full bg-panel-sunken p-1 xl:hidden">
+      <div role="group" aria-label="Editor view" className="flex self-start rounded-full bg-panel-sunken p-1">
         {[
           ["edit", "Edit", PenLine],
+          ["split", "Split", Columns2],
           ["preview", "Preview", Eye],
         ].map(([v, label, Icon]) => (
-          <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={cn("inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold", view === v ? "bg-white text-cocoa-900 shadow-sm" : "text-ink-500")}>
+          <button
+            key={v}
+            type="button"
+            aria-pressed={view === v}
+            onClick={() => setView(v)}
+            className={cn("inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold", v === "split" && "max-xl:hidden", view === v ? "bg-white text-cocoa-900 shadow-sm" : "text-ink-500", v === "edit" && view === "split" && "max-xl:bg-white max-xl:text-cocoa-900 max-xl:shadow-sm")}
+          >
             <Icon className="h-4 w-4" aria-hidden="true" /> {label}
           </button>
         ))}
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(400px,480px)] xl:items-start">
-        <form onSubmit={save} noValidate className={cn("flex min-w-0 flex-col gap-6", view === "preview" && "max-xl:hidden")} aria-label="Product details">
+      <div className={cn("grid gap-6", view === "split" && "xl:grid-cols-[minmax(0,1fr)_448px] xl:items-start")}>
+        <form onSubmit={save} noValidate className={cn("flex min-w-0 flex-col gap-6", view === "preview" && "hidden")} aria-label="Product details">
           {serverErrors.length > 0 && (
             <div role="alert" className="rounded-md border border-danger-600/30 bg-danger-50 px-4 py-3 text-sm text-danger-600">
               <p className="font-semibold">Please fix the following:</p>
@@ -265,6 +274,8 @@ function Editor({ id, initial, isAdmin }) {
               </ul>
             </div>
           )}
+
+          <PublishChecklist checklist={checklist} publishing={publishing} />
 
           <SectionNav isNew={isNew} isAdmin={isAdmin} issues={sectionIssues} />
 
@@ -511,10 +522,15 @@ function Editor({ id, initial, isAdmin }) {
           </div>
         </form>
 
-        <aside aria-label="Preview and checklist" className={cn("flex min-w-0 flex-col gap-4 xl:sticky xl:top-[calc(var(--admin-topbar)+16px)] xl:max-h-[calc(100dvh-var(--admin-topbar)-32px)] xl:overflow-y-auto xl:pb-2", view === "edit" && "max-xl:hidden")}>
-          <PublishChecklist checklist={checklist} publishing={publishing} />
+        {/* Split: a real-size phone pinned beside the form, scrolling inside its frame.
+            Preview: the whole width, with device sizes. */}
+        {view === "split" ? (
+          <aside aria-label="Live preview panel" className="hidden min-w-0 xl:sticky xl:top-[calc(var(--admin-topbar)+16px)] xl:flex xl:h-[calc(100dvh-var(--admin-topbar)-32px)] xl:flex-col">
+            <ProductPreview compact product={preview} slug={form.slug.trim()} className="flex-1" />
+          </aside>
+        ) : view === "preview" ? (
           <ProductPreview product={preview} slug={form.slug.trim()} />
-        </aside>
+        ) : null}
       </div>
       {adjusting && <AdjustStockDialog key={adjusting.sku} productId={id} variant={adjusting} onClose={() => setAdjusting(null)} onAdjusted={adjusted} />}
     </AdminPage>

@@ -18,13 +18,14 @@ function ReviewItem({ review, onChanged, onDeleted }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const hidden = review.status === "hidden";
-  async function moderate() {
+  const pending = review.status === "pending";
+  async function moderate(status) {
     setBusy(true);
     try {
-      const { review: saved } = await api(`/api/admin/reviews/${review.id}`, { method: "PATCH", body: { status: hidden ? "published" : "hidden", ...(note.trim() ? { note: note.trim() } : {}) } });
+      const { review: saved } = await api(`/api/admin/reviews/${review.id}`, { method: "PATCH", body: { status, ...(note.trim() ? { note: note.trim() } : {}) } });
       clearQueryCache();
       onChanged({ ...review, ...saved });
-      toast({ message: hidden ? "Review shown again." : "Review hidden from the store." });
+      toast({ message: status === "published" ? "Review approved — it’s now live on the store." : "Review hidden from the store.", tone: "success" });
     } catch (err) {
       toast({ message: err.message, tone: "error" });
     } finally {
@@ -48,7 +49,8 @@ function ReviewItem({ review, onChanged, onDeleted }) {
       <div className="flex flex-wrap items-center gap-2">
         <Stars value={review.rating} />
         <span className="text-sm font-medium text-cocoa-900">{review.title}</span>
-        {hidden && <StatusPill tone="amber">Hidden</StatusPill>}
+        {pending && <StatusPill tone="amber">Awaiting approval</StatusPill>}
+        {hidden && <StatusPill tone="grey">Hidden</StatusPill>}
         <span className="ml-auto text-xs text-ink-500">{formatDate(review.createdAt)}</span>
       </div>
       <p className="whitespace-pre-line text-sm text-ink-700">{review.body}</p>
@@ -76,9 +78,16 @@ function ReviewItem({ review, onChanged, onDeleted }) {
           Moderation note (internal)
           <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} className="h-10 rounded-md border border-sand-400 px-3 text-sm" />
         </label>
-        <Button size="sm" variant="outline" disabled={busy} onClick={moderate}>
-          {hidden ? "Show" : "Hide"}
-        </Button>
+        {review.status !== "published" && (
+          <Button size="sm" variant="brown" disabled={busy} onClick={() => moderate("published")}>
+            Approve
+          </Button>
+        )}
+        {!hidden && (
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => moderate("hidden")}>
+            Hide
+          </Button>
+        )}
         {confirming ? (
           <>
             <Button size="sm" variant="danger" disabled={busy} onClick={remove}>
@@ -100,7 +109,9 @@ function ReviewItem({ review, onChanged, onDeleted }) {
 
 export default function Reviews() {
   const { get, setParam } = useUrlParams();
-  const status = get("status");
+  // Opens on the approval queue; "all" shows every review.
+  const statusParam = get("status", "pending");
+  const status = statusParam === "all" ? "" : statusParam;
   const rating = get("rating");
   const page = Number(get("page", "1"));
   const [data, setData] = useState(null);
@@ -122,12 +133,13 @@ export default function Reviews() {
       <div className="flex flex-wrap gap-3">
         <FilterSelect
           label="Status"
-          value={status}
+          value={statusParam}
           onChange={(v) => setParam("status", v)}
           options={[
-            ["", "All"],
-            ["published", "Showing"],
+            ["pending", "Awaiting approval"],
+            ["published", "Live on store"],
             ["hidden", "Hidden"],
+            ["all", "All"],
           ]}
         />
         <FilterSelect label="Rating" value={rating} onChange={(v) => setParam("rating", v)} options={[["", "Any"], ...[5, 4, 3, 2, 1].map((r) => [String(r), `${r} star${r > 1 ? "s" : ""}`])]} />
@@ -137,7 +149,7 @@ export default function Reviews() {
         {!data ? (
           <Skeleton className="m-5 h-48" />
         ) : data.reviews.length === 0 ? (
-          <p className="p-8 text-center text-ink-500">No reviews match.</p>
+          <p className="p-8 text-center text-ink-500">{status === "pending" ? "No reviews waiting for approval." : "No reviews match."}</p>
         ) : (
           <ul className="divide-y divide-sand-400">
             {data.reviews.map((r) => (

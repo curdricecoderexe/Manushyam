@@ -25,7 +25,7 @@ function formFrom(post) {
     coverImage: post?.coverImage?.url ? post.coverImage : { url: "", alt: "" },
     category: post?.category ?? "",
     tags: (post?.tags ?? []).join(", "),
-    authorName: post?.author?.name ?? "ManushyaM Ayurveda Team",
+    authorName: post?.author?.name ?? "Manushyam Ayurveda Team",
     isFeatured: post?.isFeatured ?? false,
     publishAt: toLocalInput(post?.publishAt),
     seoTitle: post?.seo?.title ?? "",
@@ -94,7 +94,7 @@ export default function BlogEditor() {
         .split(",")
         .map((t) => t.trim().toLowerCase())
         .filter(Boolean),
-      author: { name: form.authorName.trim() || "ManushyaM Ayurveda Team" },
+      author: { name: form.authorName.trim() || "Manushyam Ayurveda Team" },
       isFeatured: form.isFeatured,
       status,
       publishAt: fromLocalInput(form.publishAt),

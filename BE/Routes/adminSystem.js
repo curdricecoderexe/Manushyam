@@ -46,6 +46,7 @@ function adminSystemRoutes() {
   router.delete("/admin/appearance/:key", ...admin, write, validate({ params: schemas.slotParam }), system.resetSlot);
 
   router.get("/admin/analytics/sales", ...admin, validate({ query: schemas.rangeQuery }), system.sales);
+  router.get("/admin/analytics/insights", ...admin, validate({ query: schemas.rangeQuery }), system.insights);
   router.get("/admin/analytics/sales.pdf", ...admin, validate({ query: schemas.rangeQuery }), system.salesPdf);
   router.get("/admin/analytics/web", ...admin, validate({ query: schemas.rangeQuery }), async (req, res) => {
     res.set("Cache-Control", "no-store");

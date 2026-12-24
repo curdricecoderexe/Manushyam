@@ -21,7 +21,7 @@ export default function Styleguide() {
       <Seo title="Styleguide" noindex />
       <header className="flex flex-col gap-3">
         <Eyebrow>Design system · v1</Eyebrow>
-        <h1 className="font-display text-display-lg">ManushyaM Design System</h1>
+        <h1 className="font-display text-display-lg">Manushyam Design System</h1>
       </header>
 
       <section aria-labelledby="sg-colour" className="flex flex-col gap-5">
@@ -82,7 +82,7 @@ export default function Styleguide() {
         <h2 id="sg-misc" className="text-3xl">Ornaments, badges &amp; states</h2>
         <SectionTitle subtitle="Real stories. Real results.">You May Also Like</SectionTitle>
         <LotusDivider />
-        <LineLabel>The ManushyaM Ritual</LineLabel>
+        <LineLabel>The Manushyam Ritual</LineLabel>
         <div className="flex flex-wrap items-center gap-4">
           <Badge>Bestseller</Badge>
           <RatingBadge />

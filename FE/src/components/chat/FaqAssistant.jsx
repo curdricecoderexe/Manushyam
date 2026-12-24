@@ -13,7 +13,7 @@ const STARTERS = 4;
 
 // Phone, WhatsApp and live chat: the way out of the assistant, always one tap away.
 export function SupportLine({ onLiveChat, liveLabel = "Chat with our team" }) {
-  const link = "inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-md border border-sand-400 bg-white px-2 text-xs font-semibold text-cocoa-900 hover:border-gold-600";
+  const link = "inline-flex min-h-11 grow items-center whitespace-nowrap justify-center gap-1.5 rounded-md border border-sand-400 bg-white px-2 text-xs font-semibold text-cocoa-900 hover:border-gold-600";
   return (
     <div role="group" aria-label="Support line" className="flex flex-wrap gap-2">
       {onLiveChat && (
@@ -59,7 +59,7 @@ function BotReply({ reply, signedIn, onPick, onLiveChat }) {
   }[reply.kind];
   return (
     <li className="flex max-w-[90%] flex-col items-start self-start">
-      <span className="px-1 text-[11px] text-ink-500">ManushyaM assistant</span>
+      <span className="px-1 text-[11px] text-ink-500">Manushyam assistant</span>
       <div className="rounded-2xl rounded-bl-sm border border-sand-400 bg-white px-3.5 py-2 text-sm text-cocoa-900">
         <p className="whitespace-pre-wrap break-words">{text}</p>
         {reply.kind === "track" && (

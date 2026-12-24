@@ -153,7 +153,7 @@ function ReviewsSidebar({ settings, highlights }) {
   return (
     <Card as="aside" aria-labelledby="love-title" className="flex flex-col gap-4 p-5 text-center">
       <h2 id="love-title" className="text-xl leading-snug">
-        What People Love About ManushyaM
+        What People Love About Manushyam
       </h2>
       {settings?.rating && (
         <div className="flex flex-col items-center gap-1">

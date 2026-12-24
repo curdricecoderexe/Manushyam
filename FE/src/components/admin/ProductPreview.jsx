@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import { Check, CircleAlert, Expand, Eye, LayoutGrid, Monitor, Smartphone, Tablet, X } from "lucide-react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { Check, ChevronDown, CircleAlert, Eye, LayoutGrid, Monitor, Smartphone, Tablet } from "lucide-react";
 import { ProductGallery } from "../product/ProductGallery";
 import { ProductCard } from "../product/ProductCard";
 import { LeafList, StockNote } from "../product/ProductInfo";
@@ -12,11 +12,12 @@ import { AUDIENCE_LABELS } from "../../data/content";
 import { cn, formatPaise } from "../../lib/cn";
 
 // The storefront product page, drawn from the editor's current values (same components as /solutions/:slug).
-function PagePreview({ product }) {
+// `wide` mirrors the store's md breakpoint (768px): gallery and details side by side, 55/45.
+function PagePreview({ product, wide = false }) {
   const [tab, setTab] = useState("description");
   const sections = infoSections(product);
   return (
-    <div className="flex flex-col gap-6">
+    <div className={cn("gap-6", wide ? "grid grid-cols-[55fr_45fr] items-start gap-x-10 gap-y-10" : "flex flex-col")}>
       <ProductGallery key={product.images.map((i) => i.url).join("|")} images={product.images} name={product.name} badge={product.badges[0]} />
       <section aria-label="Purchase" className="flex flex-col gap-4">
         <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-gold-700">
@@ -51,7 +52,7 @@ function PagePreview({ product }) {
           <span className={cn(buttonVariants({ variant: "green" }), "min-h-12", !product.inStock && "opacity-50")}>Buy Now</span>
         </div>
       </section>
-      <section aria-label="Product details" className="rounded-lg border border-sand-400 bg-cream-50 px-4 pb-6 pt-1">
+      <section aria-label="Product details" className={cn("rounded-lg border border-sand-400 bg-cream-50 px-4 pb-6 pt-1", wide && "col-span-2 px-7 pb-8 pt-2")}>
         <Tabs label="Product information" tabs={sections} value={sections.some((s) => s.id === tab) ? tab : "description"} onChange={setTab} />
       </section>
     </div>
@@ -63,8 +64,9 @@ const VIEWS = [
   { id: "card", label: "Card", icon: LayoutGrid },
 ];
 
+export const PHONE_WIDTH = 390;
 const DEVICES = [
-  { id: "mobile", label: "Mobile", icon: Smartphone, width: 390 },
+  { id: "mobile", label: "Mobile", icon: Smartphone, width: PHONE_WIDTH },
   { id: "tablet", label: "Tablet", icon: Tablet, width: 820 },
   { id: "desktop", label: "Desktop", icon: Monitor, width: 1280 },
 ];
@@ -108,19 +110,24 @@ function ScaledFrame({ deviceWidth, padding = 0, children }) {
 }
 
 function PreviewBody({ product, view, deviceWidth }) {
-  // Phone/tablet get a device shell (rounded corners, light shadow); desktop stays flat.
-  const isMobile = deviceWidth <= 500;
+  // Phones get a light device outline with a speaker slot; tablet and desktop are a plain page.
+  const isPhone = deviceWidth <= 500;
   return (
-    <ScaledFrame deviceWidth={deviceWidth} padding={isMobile ? 16 : 10}>
+    <ScaledFrame deviceWidth={deviceWidth} padding={isPhone ? 4 : 0}>
       <div
         className={cn(
           "storefront-preview overflow-hidden bg-cream-50",
-          isMobile ? "rounded-[32px] border-[6px] border-cocoa-900 shadow-[0_18px_40px_-20px_rgba(60,40,10,0.4)]" : "rounded-lg border border-sand-400 shadow-sm"
+          isPhone ? "rounded-[28px] border border-sand-400 shadow-[0_0_0_5px_#fff,0_0_0_6px_rgba(120,95,60,0.18),0_24px_48px_-24px_rgba(60,40,10,0.35)]" : "rounded-lg border border-sand-400 shadow-sm"
         )}
       >
+        {isPhone && (
+          <div aria-hidden="true" className="flex justify-center pt-2.5 pb-1">
+            <span className="h-1.5 w-16 rounded-full bg-sand-400/80" />
+          </div>
+        )}
         {view === "page" ? (
-          <div className="p-4 sm:p-5">
-            <PagePreview product={product} />
+          <div className={isPhone ? "px-4 pt-2 pb-5" : "p-6"}>
+            <PagePreview product={product} wide={deviceWidth >= 768} />
           </div>
         ) : (
           <div inert className="mx-auto max-w-[320px] p-4 sm:p-5">
@@ -132,145 +139,112 @@ function PreviewBody({ product, view, deviceWidth }) {
   );
 }
 
-function FullscreenPreview({ product, slug, view, device, onClose }) {
-  useLayoutEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (e) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = prev;
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [onClose]);
-
-  return (
-    <div className="fixed inset-0 z-[80] flex flex-col bg-cocoa-950/80 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Live preview (fullscreen)">
-      <div className="flex items-center justify-between gap-3 border-b border-sand-400 bg-white px-5 py-3">
-        <p className="truncate font-mono text-xs text-ink-500">/solutions/{slug || "…"}</p>
-        <div className="flex items-center gap-3">
-          <span className="text-xs text-ink-500">{device.label} · {device.width}px</span>
-          <button type="button" onClick={onClose} aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-full bg-panel-sunken text-cocoa-900 hover:bg-panel-muted">
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-      <div className="flex-1 overflow-auto p-6">
-        <div className="mx-auto" style={{ width: Math.min(device.width, 1400) }}>
-          <PreviewBody product={product} view={view} deviceWidth={device.width} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function ProductPreview({ product, slug }) {
+// compact: beside the form, always a real-size phone, filling the height it is given (className) and
+// scrolling inside the frame. full: the whole page width, with mobile / tablet / desktop sizes.
+export function ProductPreview({ product, slug, className, compact = false }) {
   const [view, setView] = useState("page");
   const [deviceId, setDeviceId] = useState("mobile");
-  const [fullscreen, setFullscreen] = useState(false);
-  const device = DEVICES.find((d) => d.id === deviceId) ?? DEVICES[0];
+  const device = compact ? DEVICES[0] : (DEVICES.find((d) => d.id === deviceId) ?? DEVICES[0]);
+  const width = view === "page" ? device.width : 360;
 
   return (
-    <>
-      <section aria-label="Live preview" className="admin-card overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sand-400 px-4 py-3">
-          <h2 className="flex items-center gap-2 text-base text-cocoa-900">
-            <Eye className="h-4 w-4 text-gold-700" aria-hidden="true" /> Live preview
-          </h2>
-          <div className="flex items-center gap-2">
-            <div role="group" aria-label="Preview type" className="flex rounded-full bg-panel-sunken p-1">
-              {VIEWS.map(({ id, label, icon: Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={view === id}
-                  onClick={() => setView(id)}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors",
-                    view === id ? "bg-white text-cocoa-900 shadow-sm" : "text-ink-500 hover:text-cocoa-900"
-                  )}
-                >
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" /> {label}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => setFullscreen(true)}
-              aria-label="Open preview fullscreen"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-panel-sunken text-cocoa-900 hover:bg-panel-muted"
-            >
-              <Expand className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sand-400/60 bg-panel-muted px-4 py-1.5">
-          <p className="truncate font-mono text-[11px] text-ink-500">/solutions/{slug || "…"}</p>
-          {view === "page" && (
-            <div role="group" aria-label="Device size" className="flex rounded-full bg-white/70 p-0.5">
-              {DEVICES.map(({ id, label, icon: Icon, width }) => (
+    <section aria-label="Live preview" className={cn("admin-card flex min-h-0 flex-col overflow-hidden", className)}>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-sand-400 px-4 py-3">
+        <h2 className="flex items-center gap-2 text-base text-cocoa-900">
+          <Eye className="h-4 w-4 text-gold-700" aria-hidden="true" /> Live preview
+        </h2>
+        <div className="flex items-center gap-2">
+          {!compact && view === "page" && (
+            <div role="group" aria-label="Device size" className="flex rounded-full bg-panel-sunken p-1">
+              {DEVICES.map(({ id, label, icon: Icon, width: w }) => (
                 <button
                   key={id}
                   type="button"
                   aria-pressed={deviceId === id}
                   onClick={() => setDeviceId(id)}
-                  title={`${label} · ${width}px`}
-                  className={cn(
-                    "inline-flex h-6 w-6 items-center justify-center rounded-full transition-colors",
-                    deviceId === id ? "bg-cocoa-900 text-white" : "text-ink-500 hover:text-cocoa-900"
-                  )}
+                  title={`${label} · ${w}px`}
+                  className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors", deviceId === id ? "bg-white text-cocoa-900 shadow-sm" : "text-ink-500 hover:text-cocoa-900")}
                 >
-                  <Icon className="h-3 w-3" aria-hidden="true" />
-                  <span className="sr-only">{label}</span>
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" /> {label}
                 </button>
               ))}
             </div>
           )}
+          <div role="group" aria-label="Preview type" className="flex rounded-full bg-panel-sunken p-1">
+            {VIEWS.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={view === id}
+                onClick={() => setView(id)}
+                className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors", view === id ? "bg-white text-cocoa-900 shadow-sm" : "text-ink-500 hover:text-cocoa-900")}
+              >
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" /> {label}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="bg-gradient-to-b from-cream-100/60 to-cream-50 p-3 sm:p-4">
-          <PreviewBody product={product} view={view} deviceWidth={view === "page" ? device.width : 320} />
+      </div>
+      <p className="shrink-0 truncate border-b border-sand-400/60 bg-panel-muted px-4 py-1.5 font-mono text-[11px] text-ink-500">
+        /solutions/{slug || "…"}
+        {view === "page" && <span className="font-sans"> · {device.label} {device.width}px</span>}
+      </p>
+      <div className={cn("min-h-0 flex-1 bg-gradient-to-b from-cream-100/60 to-cream-50", compact ? "overflow-y-auto px-3 py-4" : "p-4 sm:p-6")}>
+        <div className="mx-auto" style={{ maxWidth: width + 8 }}>
+          <PreviewBody product={product} view={view} deviceWidth={width} />
         </div>
-      </section>
-      {fullscreen && (
-        <FullscreenPreview product={product} slug={slug} view={view} device={device} onClose={() => setFullscreen(false)} />
-      )}
-    </>
+      </div>
+    </section>
   );
 }
 
-// Live "Ready to publish" checklist with a completeness meter.
+// "Ready to publish": a compact meter and what is left, with the full list on demand so the live
+// preview below keeps most of the column.
 export function PublishChecklist({ checklist, publishing }) {
   const { items, percent, missing } = checklist;
+  const [open, setOpen] = useState(false);
+  const optionalLeft = items.filter((i) => !i.ok && !i.required).length;
+  const listId = useId();
   return (
-    <section aria-label="Ready to publish" className="admin-card p-4">
+    <section aria-label="Ready to publish" className="admin-card shrink-0 p-4">
       <div className="mb-2 flex items-baseline justify-between gap-2">
         <h2 className="text-base text-cocoa-900">Ready to publish</h2>
         <span className="text-sm font-semibold tabular-nums text-cocoa-900">{percent}% complete</span>
       </div>
-      <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-panel-sunken" role="progressbar" aria-label="Completeness" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+      <div className="h-1.5 overflow-hidden rounded-full bg-panel-sunken" role="progressbar" aria-label="Completeness" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
         <div className={cn("h-full rounded-full transition-[width] duration-300", missing.length ? "bg-gold-500" : "bg-leaf-800")} style={{ width: `${percent}%` }} />
       </div>
-      <ul className="flex flex-col gap-1.5 text-sm">
-        {items.map((i) => (
-          <li key={i.id} className="flex items-start gap-2">
-            {i.ok ? (
-              <Check className="mt-0.5 h-4 w-4 shrink-0 text-leaf-800" aria-label="Done" />
-            ) : (
-              <CircleAlert className={cn("mt-0.5 h-4 w-4 shrink-0", i.required ? "text-danger-600" : "text-warn-800")} aria-label={i.required ? "Required" : "Recommended"} />
-            )}
-            <span className={cn(i.ok ? "text-ink-700" : "text-cocoa-900")}>
-              {i.label}
-              {!i.ok && !i.required && <span className="text-xs text-ink-500"> · optional{i.hint ? ` — ${i.hint}` : ""}</span>}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {missing.length > 0 && (
-        <p className={cn("mt-3 rounded-md px-3 py-2 text-xs", publishing ? "bg-danger-50 text-danger-600" : "bg-panel-muted text-ink-700")}>
-          {publishing ? `Fix ${missing.length} required ${missing.length === 1 ? "item" : "items"} to publish — or set the status to Draft to save now.` : `${missing.length} required ${missing.length === 1 ? "item" : "items"} left before this can be published. Drafts can be saved any time.`}
-        </p>
+      <div className="mt-3 flex items-center justify-between gap-3">
+        {missing.length > 0 ? (
+          <p className={cn("min-w-0 rounded-md px-3 py-2 text-xs", publishing ? "bg-danger-50 text-danger-600" : "bg-panel-muted text-ink-700")}>
+            {publishing ? `Fix ${missing.length} required ${missing.length === 1 ? "item" : "items"} to publish — or set the status to Draft to save now.` : `${missing.length} required ${missing.length === 1 ? "item" : "items"} left before this can be published. Drafts can be saved any time.`}
+          </p>
+        ) : (
+          <p className="flex items-center gap-1.5 text-xs font-medium text-leaf-800">
+            <Check className="h-4 w-4" aria-hidden="true" /> Everything required is done{optionalLeft ? ` · ${optionalLeft} optional left` : ""}
+          </p>
+        )}
+        <button type="button" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((o) => !o)} className="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-gold-700 hover:bg-panel-muted">
+          {open ? "Hide" : "Details"}
+          <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} aria-hidden="true" />
+        </button>
+      </div>
+      {open && (
+        <ul id={listId} className="mt-3 flex max-h-[34dvh] flex-col gap-1.5 overflow-y-auto border-t border-sand-400/60 pt-3 text-sm">
+          {items.map((i) => (
+            <li key={i.id} className="flex items-start gap-2">
+              {i.ok ? (
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-leaf-800" aria-label="Done" />
+              ) : (
+                <CircleAlert className={cn("mt-0.5 h-4 w-4 shrink-0", i.required ? "text-danger-600" : "text-warn-800")} aria-label={i.required ? "Required" : "Recommended"} />
+              )}
+              <span className={cn(i.ok ? "text-ink-700" : "text-cocoa-900")}>
+                {i.label}
+                {!i.ok && !i.required && <span className="text-xs text-ink-500"> · optional{i.hint ? ` — ${i.hint}` : ""}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );

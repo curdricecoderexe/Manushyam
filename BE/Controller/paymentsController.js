@@ -11,7 +11,7 @@ const { AppError } = require("../Utils/AppError");
 const PAGE_SIZE = 30;
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// Masks an API key for the admin UI. "rzp_live_AbCdEfGh123456" -> "rzp_live_••••••••••H1e".
+// Masks an API key for the admin UI. "rzp_live_AbCdEfGh123456" -> "rzp_live_••••••••••456".
 // The prefix (rzp_live_ / rzp_test_) and last 3 chars stay so an admin can confirm which key is live.
 function maskKey(key) {
   if (!key) return null;

@@ -45,7 +45,7 @@ function buildInvoicePdf(order) {
 
   const brown = "#2A1608";
   const muted = "#7A6C60";
-  doc.fillColor(brown).font("Times-Bold").fontSize(24).text("ManushyaM", 48, 48);
+  doc.fillColor(brown).font("Times-Bold").fontSize(24).text("Manushyam", 48, 48);
   doc.font("Helvetica").fontSize(9).fillColor(muted).text(env.INVOICE_LEGAL_NAME).text(env.INVOICE_ADDRESS);
   if (env.INVOICE_GSTIN) doc.text(`GSTIN: ${env.INVOICE_GSTIN}`);
   doc.fillColor(brown).font("Helvetica-Bold").fontSize(14).text("TAX INVOICE", 350, 52, { width: 197, align: "right" });

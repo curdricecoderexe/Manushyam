@@ -61,7 +61,7 @@ describe("guest cart", () => {
     await userEvent.click(within(buy).getByRole("button", { name: "Add to Cart" }));
     const drawer = await screen.findByRole("dialog", { name: "Your Cart (1)" });
     expect(await within(drawer).findByRole("link", { name: "Men Anti-Hairfall Therapy" })).toBeInTheDocument();
-    expect(within(drawer).getByText("Added to cart · Free shipping unlocked")).toBeInTheDocument();
+    expect(within(drawer).getByText("Added to cart")).toBeInTheDocument();
     expect(within(drawer).getAllByText("₹499")).toHaveLength(2); // line + subtotal
     expect(within(drawer).getByRole("link", { name: "View cart" })).toHaveAttribute("href", "/cart");
     expect(cartLink()).toHaveAccessibleName("Cart, 1 item");

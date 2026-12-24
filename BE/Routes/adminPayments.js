@@ -1,5 +1,6 @@
 const express = require("express");
 const ctrl = require("../Controller/paymentsController");
+const accounts = require("../Controller/providerAccountsController");
 const { validate } = require("../Middleware/validate");
 const { requireAuth, requireRole } = require("../Middleware/auth");
 const { limiters } = require("../Middleware/rateLimit");
@@ -20,6 +21,11 @@ function adminPaymentRoutes() {
   router.get("/payments/webhooks", ...admin, validate({ query: schemas.webhookListQuery }), ctrl.listWebhooks);
   router.get("/payments/webhooks/:id", ...admin, byId, ctrl.getWebhook);
   router.post("/payments/webhooks/:id/replay", ...admin, write, byId, ctrl.replayWebhook);
+
+  // Provider accounts: Razorpay transaction history and the Shiprocket wallet are admin-only; the shipments list is open to staff.
+  router.get("/razorpay/transactions", ...admin, validate({ query: schemas.transactionsQuery }), accounts.razorpayTransactions);
+  router.get("/shiprocket/wallet", ...admin, accounts.shiprocketWallet);
+  router.get("/shiprocket/shipments", ...staff, validate({ query: schemas.shipmentsQuery }), accounts.shiprocketShipments);
 
   router.get("/orders/:id/payments", ...admin, byId, ctrl.orderPayments);
   router.post("/orders/:id/reconcile", ...staff, write, byId, ctrl.reconcile);

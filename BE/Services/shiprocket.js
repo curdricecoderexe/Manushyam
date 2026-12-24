@@ -123,6 +123,15 @@ async function request(method, path, body) {
   }
 }
 
+// Shiprocket wallet balance in paise. Shipping charges are deducted from it when an AWB is assigned.
+// (Recharging needs a payment, so it happens on Shiprocket's own site — the API can only read the balance.)
+async function walletBalance() {
+  const data = await request("GET", "/account/details/wallet-balance");
+  const rupees = Number(data?.data?.balance_amount);
+  if (!Number.isFinite(rupees)) throw new AppError(502, "SHIPPING_PROVIDER_ERROR", "Shiprocket didn’t return a wallet balance.");
+  return Math.round(rupees * 100);
+}
+
 // Couriers that can deliver to a PIN, summarised: fastest ETA, whether any courier offers COD.
 async function checkServiceability({ pincode, weightGrams = 500, cod = true }) {
   const env = getEnv();
@@ -396,7 +405,7 @@ async function createReturn(order, { warehouse, packaging, items, reason }) {
   const env = getEnv();
   const a = order.address;
   const [first, ...rest] = String(a.fullName || "Customer").trim().split(/\s+/);
-  const [wFirst, ...wRest] = String(warehouse.contact || "ManushyaM").trim().split(/\s+/);
+  const [wFirst, ...wRest] = String(warehouse.contact || "Manushyam").trim().split(/\s+/);
   const lines = items.map((it) => {
     const src = order.items.find((i) => i.sku === it.sku);
     return { name: src.variantLabel ? `${src.name} (${src.variantLabel})`.slice(0, 200) : src.name, sku: src.sku, units: it.qty, selling_price: rupees(src.price), discount: 0, qc_enable: false };
@@ -487,6 +496,7 @@ function shipmentAlert(status) {
 }
 
 module.exports = {
+  walletBalance,
   shiprocketConfigured,
   resetShiprocketCache,
   checkServiceability,

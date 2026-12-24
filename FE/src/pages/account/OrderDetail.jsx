@@ -40,6 +40,7 @@ function ItemReview({ orderNumber, item, review, onSaved }) {
       <p className="mt-1 flex flex-wrap items-center gap-2 text-sm">
         <span className="text-ink-500">Your review:</span>
         <Stars value={review.rating} size="h-3.5 w-3.5" />
+        {review.status === "pending" && <span className="rounded-full bg-warn-50 px-2 py-0.5 text-xs text-warn-800">Awaiting approval</span>}
         {review.status === "hidden" && <span className="text-xs text-ink-500">(not shown publicly)</span>}
         <button type="button" onClick={() => setEditing(true)} className="font-semibold text-gold-700" aria-label={`Edit your review of ${item.name}`}>
           Edit
@@ -187,7 +188,7 @@ export default function OrderDetail() {
 
   const invoice = useCallback(async () => {
     try {
-      await downloadFile(`/api/orders/${orderNumber}/invoice`, `ManushyaM-invoice-${orderNumber}.pdf`);
+      await downloadFile(`/api/orders/${orderNumber}/invoice`, `Manushyam-invoice-${orderNumber}.pdf`);
     } catch (err) {
       toast({ message: err.message, tone: "error" });
     }
@@ -288,7 +289,7 @@ export default function OrderDetail() {
                     review={myReviews.find((r) => r.orderNumber === order.orderNumber && r.product?.slug === i.slug)}
                     onSaved={(saved) => {
                       setMyReviews((list) => [{ ...saved, orderNumber: order.orderNumber, product: { slug: i.slug } }, ...list.filter((r) => r.id !== saved.id)]);
-                      toast({ message: "Thank you — your review is saved.", tone: "success" });
+                      toast({ message: "Thank you! Your review will appear on the store once our team approves it.", tone: "success" });
                     }}
                   />
                 )}

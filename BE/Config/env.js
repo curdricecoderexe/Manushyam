@@ -136,14 +136,14 @@ const schema = z
       .string()
       .optional()
       .transform((v) => v?.replace(/\s+/g, "")),
-    // Display name (and optionally address) on outgoing mail. Empty = "ManushyaM <SMTP_USER>".
+    // Display name (and optionally address) on outgoing mail. Empty = "Manushyam <SMTP_USER>".
     // Gmail only sends from SMTP_USER or a verified "Send mail as" alias of it.
     MAIL_FROM: z.string().optional(),
-    MAIL_FROM_NAME: z.string().default("ManushyaM"),
-    // Product/CMS image uploads. Leave empty to disable uploads (the endpoint returns 503).
-    CLOUDINARY_CLOUD_NAME: z.string().optional(),
-    CLOUDINARY_API_KEY: z.string().optional(),
-    CLOUDINARY_API_SECRET: z.string().optional(),
+    MAIL_FROM_NAME: z.string().default("Manushyam"),
+    // Product/CMS image uploads are saved on this server's disk and served at /uploads.
+    // Empty = BE/uploads. Point it at a folder outside the code (e.g. /var/lib/manushyam/uploads)
+    // so redeploys keep the files, and back it up with the database.
+    UPLOAD_DIR: z.string().optional(),
     // Razorpay (prepaid). Leave empty to offer Cash on Delivery only.
     RAZORPAY_KEY_ID: z
       .string()
@@ -175,7 +175,7 @@ const schema = z
     // Render Cron calls /api/cron/* with this in the x-cron-secret header. Empty disables the endpoints.
     CRON_SECRET: z.string().min(24, "CRON_SECRET must be at least 24 characters").optional(),
     // GST invoice details (open item: confirm with the owner before launch).
-    INVOICE_LEGAL_NAME: z.string().default("ManushyaM Wellness Pvt. Ltd."),
+    INVOICE_LEGAL_NAME: z.string().default("Manushyam Wellness Pvt. Ltd."),
     INVOICE_ADDRESS: z.string().default("Bengaluru, Karnataka, India"),
     INVOICE_GSTIN: z.string().default(""),
     INVOICE_STATE: z.string().default("Karnataka"),
@@ -221,6 +221,8 @@ function productionChecks(env, ctx) {
   const origins = env.CORS_ORIGINS.split(",").map((o) => o.trim()).filter(Boolean);
   if (!origins.length || origins.some((o) => !/^https:\/\/[^/\s]+$/.test(o))) issue("CORS_ORIGINS", "must list only https origins (no paths, no localhost)");
   if (!env.APP_URL.startsWith("https://")) issue("APP_URL", "must be an https URL");
+  // The database holds customers' names, phones and addresses: it must require a password.
+  if (!/^mongodb(\+srv)?:\/\/[^/@:]+:[^/@]+@/.test(env.MONGODB_URI)) issue("MONGODB_URI", "must include a database user and password (see deploy/README.md)");
   // Bookings carry customers' names, phones and addresses.
   for (const key of ["JWT_ACCESS_SECRET", "JWT_REFRESH_SECRET", "OTP_PEPPER", "CRON_SECRET", "RAZORPAY_WEBHOOK_SECRET"]) {
     if (env[key] && PLACEHOLDER.test(env[key])) issue(key, "looks like a placeholder — generate a random value");

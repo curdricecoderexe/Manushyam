@@ -382,11 +382,11 @@ async function createUser(req, res) {
   enqueue("account-invite", () =>
     sendMail({
       to: email,
-      subject: "Your ManushyaM account is ready",
+      subject: "Your Manushyam account is ready",
       heading: `Welcome, ${escapeHtml(name.split(" ")[0])}`,
       // nosemgrep: javascript.express.security.injection.raw-html-format.raw-html-format -- role is a validated enum, link comes from config
-      bodyHtml: `<p>An account has been created for you at ManushyaM${role !== "customer" ? ` with <strong>${role}</strong> access` : ""}.</p><p>To choose your password, open <a href="${link}">${link}</a> and enter this email address. We’ll send you a code to confirm it’s you.</p>`,
-      text: `An account has been created for you at ManushyaM. Choose your password at ${link} using this email address.`,
+      bodyHtml: `<p>An account has been created for you at Manushyam${role !== "customer" ? ` with <strong>${role}</strong> access` : ""}.</p><p>To choose your password, open <a href="${link}">${link}</a> and enter this email address. We’ll send you a code to confirm it’s you.</p>`,
+      text: `An account has been created for you at Manushyam. Choose your password at ${link} using this email address.`,
       meta: { kind: "invite" },
     })
   );

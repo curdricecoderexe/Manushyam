@@ -59,6 +59,12 @@ async function request(method, path, body, { retry = false } = {}) {
   }
 }
 
+// Account history, newest first. from/to are Unix seconds; Razorpay pages with count (max 100) + skip.
+function listEntities(entity, { from, to, count = 25, skip = 0 } = {}) {
+  const qs = new URLSearchParams({ count: String(count), skip: String(skip), ...(from ? { from: String(from) } : {}), ...(to ? { to: String(to) } : {}) });
+  return request("GET", `/${entity}?${qs}`, undefined, { retry: true });
+}
+
 // Razorpay notes: at most 15 keys, string values up to 256 characters.
 function cleanNotes(notes = {}) {
   return Object.fromEntries(
@@ -119,6 +125,7 @@ function verifyWebhookSignature(rawBody, signature) {
 }
 
 module.exports = {
+  listEntities,
   razorpayConfigured,
   razorpayMode,
   createRazorpayOrder,

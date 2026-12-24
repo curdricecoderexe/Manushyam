@@ -1,19 +1,21 @@
-export const SITE_NAME = "ManushyaM";
+export const SITE_NAME = "Manushyam";
 export const APP_URL = import.meta.env.VITE_APP_URL || "https://manushyam.com";
 // Shared-link preview when a page has no image of its own (brand hero).
 export const DEFAULT_OG_IMAGE = "/images/content/hero-man.jpg";
 
 // Home page: who we are + sitelinks search box.
-export function siteJsonLd({ email, phone } = {}) {
+export function siteJsonLd({ email, phone, social } = {}) {
+  const sameAs = Object.values(social ?? {}).filter((u) => typeof u === "string" && u.startsWith("https://"));
   return [
     {
       "@context": "https://schema.org",
       "@type": "Organization",
       name: SITE_NAME,
-      legalName: "ManushyaM Wellness Pvt. Ltd.",
+      legalName: "Manushyam Wellness Pvt. Ltd.",
       url: APP_URL,
       logo: `${APP_URL}/favicon.png`,
-      // Add `sameAs: [...]` with the real social profile URLs once the footer links point at them.
+      // Social profiles from Admin → Settings → Social media.
+      ...(sameAs.length ? { sameAs } : {}),
       ...(email || phone ? { contactPoint: [{ "@type": "ContactPoint", contactType: "customer support", areaServed: "IN", availableLanguage: ["en", "hi"], ...(email ? { email } : {}), ...(phone ? { telephone: phone } : {}) }] } : {}),
     },
     {

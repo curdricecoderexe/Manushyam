@@ -56,6 +56,14 @@ async function orderFor(session, { status = "delivered", slugs = [SLUG] } = {}) 
 const review = (h, body) => request(app).post("/api/reviews").set(h).send({ productSlug: SLUG, rating: 5, body: "Hair fall reduced after three weeks of use.", ...body });
 
 describe("reviews", () => {
+  // Reviews wait for an admin; this approves one the way the admin console does.
+  const approve = async (id) => {
+    const admin = bearer((await registerAs(app, "admin")).accessToken);
+    const res = await request(app).patch(`/api/admin/reviews/${id}`).set(admin).send({ status: "published" });
+    expect(res.status).toBe(200);
+    return res;
+  };
+
   it("lets a customer review a delivered product once, and updates the product rating", async () => {
     const s = await registerUser(app, { name: "Ananya Sharma" });
     const h = bearer(s.accessToken);
@@ -63,7 +71,12 @@ describe("reviews", () => {
 
     const res = await review(h, { orderNumber: order.orderNumber, title: "Works!" });
     expect(res.status).toBe(201);
-    expect(res.body.review).toMatchObject({ rating: 5, title: "Works!", authorName: "Ananya S.", verified: true, orderNumber: order.orderNumber, product: { slug: SLUG } });
+    expect(res.body.review).toMatchObject({ rating: 5, title: "Works!", authorName: "Ananya S.", verified: true, status: "pending", orderNumber: order.orderNumber, product: { slug: SLUG } });
+    // Pending: not public and not in the rating until an admin approves it.
+    expect((await Product.findOne({ slug: SLUG })).rating.toObject()).toEqual({ average: 0, count: 0 });
+    expect((await request(app).get(`/api/products/${SLUG}/reviews`)).body.reviews).toEqual([]);
+    expect((await request(app).get("/api/reviews/highlights")).body.reviews).toEqual([]);
+    await approve(res.body.review.id);
     expect((await Product.findOne({ slug: SLUG })).rating.toObject()).toEqual({ average: 5, count: 1 });
 
     const again = await review(h, { orderNumber: order.orderNumber });
@@ -110,8 +123,13 @@ describe("reviews", () => {
     expect(mine.body.pending).toEqual([{ orderNumber: order.orderNumber, product: { slug: "men-anti-hairfall-combo", name: "Men Anti-Hairfall Combo", image: null }, deliveredAt: expect.any(String) }]);
 
     const id = created.body.review.id;
+    await approve(id);
+    expect((await Product.findOne({ slug: SLUG })).rating.average).toBe(4);
+    // An edit goes back to the approval queue and leaves the rating until approved again.
     const edited = await request(app).patch(`/api/reviews/${id}`).set(h).send({ rating: 2 });
-    expect(edited.body.review.rating).toBe(2);
+    expect(edited.body.review).toMatchObject({ rating: 2, status: "pending" });
+    expect((await Product.findOne({ slug: SLUG })).rating.toObject()).toEqual({ average: 0, count: 0 });
+    await approve(id);
     expect((await Product.findOne({ slug: SLUG })).rating.average).toBe(2);
     const other = await registerUser(app);
     expect((await request(app).patch(`/api/reviews/${id}`).set(bearer(other.accessToken)).send({ rating: 5 })).status).toBe(404);
@@ -122,14 +140,17 @@ describe("reviews", () => {
   it("lets admins hide and delete reviews (hidden ones leave the rating and the public list)", async () => {
     const a = await registerUser(app, { name: "Priya Sharma" });
     const b = await registerUser(app, { name: "Rohan Mehta" });
-    await review(bearer(a.accessToken), { orderNumber: (await orderFor(a)).orderNumber, rating: 5 });
+    const good = await review(bearer(a.accessToken), { orderNumber: (await orderFor(a)).orderNumber, rating: 5 });
     const spam = await review(bearer(b.accessToken), { orderNumber: (await orderFor(b)).orderNumber, rating: 1, body: "Spam spam spam spam" });
+    await approve(good.body.review.id);
+    await approve(spam.body.review.id);
     expect((await Product.findOne({ slug: SLUG })).rating.average).toBe(3);
 
     const staff = bearer((await registerAs(app, "staff")).accessToken);
     const admin = bearer((await registerAs(app, "admin")).accessToken);
     expect((await request(app).get("/api/admin/reviews").set(staff)).status).toBe(403);
     const list = await request(app).get("/api/admin/reviews?rating=1").set(admin);
+    expect((await request(app).get("/api/admin/reviews?status=pending").set(admin)).body.total).toBe(0);
     expect(list.body.reviews).toEqual([expect.objectContaining({ id: spam.body.review.id, customer: { name: "Rohan Mehta", email: b.email }, product: { slug: SLUG, name: "Men Anti-Hairfall Therapy" } })]);
 
     const hidden = await request(app).patch(`/api/admin/reviews/${spam.body.review.id}`).set(admin).send({ status: "hidden", note: "Spam" });
@@ -143,7 +164,8 @@ describe("reviews", () => {
 
   it("serves recent 4–5 star highlights with their product", async () => {
     const s = await registerUser(app, { name: "Priya Sharma" });
-    await review(bearer(s.accessToken), { orderNumber: (await orderFor(s)).orderNumber });
+    const created = await review(bearer(s.accessToken), { orderNumber: (await orderFor(s)).orderNumber });
+    await approve(created.body.review.id);
     const res = await request(app).get("/api/reviews/highlights?limit=3");
     expect(res.body.reviews).toEqual([expect.objectContaining({ authorName: "Priya S.", rating: 5, product: expect.objectContaining({ slug: SLUG }) })]);
   });
@@ -165,7 +187,7 @@ describe("blog", () => {
 
     const page1 = await request(app).get("/api/blog/posts?limit=4");
     expect(page1.body).toMatchObject({ page: 1, pages: 2, total: 6 });
-    expect(page1.body.posts[0]).toMatchObject({ slug: "why-hair-fall-happens-after-21", category: { slug: "hair-fall-guide", name: "Hair Fall Guide" }, author: { name: "ManushyaM Ayurveda Team" }, readMinutes: expect.any(Number) });
+    expect(page1.body.posts[0]).toMatchObject({ slug: "why-hair-fall-happens-after-21", category: { slug: "hair-fall-guide", name: "Hair Fall Guide" }, author: { name: "Manushyam Ayurveda Team" }, readMinutes: expect.any(Number) });
     expect(page1.body.posts[0].contentHtml).toBeUndefined();
     expect((await request(app).get("/api/blog/posts?category=product-education")).body.posts.map((p) => p.slug)).toEqual(["how-to-use-hair-oil-correctly"]);
     expect((await request(app).get("/api/blog/posts?category=nope")).status).toBe(404);

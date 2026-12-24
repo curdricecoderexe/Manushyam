@@ -63,8 +63,8 @@ describe("customer chat widget", () => {
     installFakeApi(catalogApi({ "GET /api/faqs": () => [200, { faqs: [{ id: "f1", topic: "payments", question: "Is Cash on Delivery available?", answer: "Yes, on serviceable PIN codes." }, { id: "f2", topic: "orders", question: "Is shipping free?", answer: "Yes, on all orders." }] }] }));
     const user = userEvent.setup();
     renderRoute("/about");
-    await user.click(await screen.findByRole("button", { name: "Chat with ManushyaM support" }));
-    const panel = screen.getByRole("dialog", { name: "ManushyaM support chat" });
+    await user.click(await screen.findByRole("button", { name: "Chat with Manushyam support" }));
+    const panel = screen.getByRole("dialog", { name: "Manushyam support chat" });
     await user.click(await within(panel).findByRole("button", { name: "Is shipping free?" }));
     expect(within(panel).getByText("Yes, on all orders.")).toBeInTheDocument();
 
@@ -89,8 +89,8 @@ describe("customer chat widget", () => {
     installFakeApi(signedIn(customer));
     const user = userEvent.setup();
     renderRoute("/about");
-    await user.click(await screen.findByRole("button", { name: "Chat with ManushyaM support" }));
-    const panel = screen.getByRole("dialog", { name: "ManushyaM support chat" });
+    await user.click(await screen.findByRole("button", { name: "Chat with Manushyam support" }));
+    const panel = screen.getByRole("dialog", { name: "Manushyam support chat" });
     await waitFor(() => expect(within(panel).queryByText("Loading…")).not.toBeInTheDocument());
     await user.type(within(panel).getByLabelText("Ask a question"), "xylophone zebra{Enter}");
     await user.click(within(panel).getByRole("button", { name: "Chat with our team" }));
@@ -103,8 +103,8 @@ describe("customer chat widget", () => {
     installFakeApi(catalogApi());
     const user = userEvent.setup();
     renderRoute("/faq");
-    await user.click(await screen.findByRole("button", { name: "Chat with ManushyaM support" }));
-    const panel = screen.getByRole("dialog", { name: "ManushyaM support chat" });
+    await user.click(await screen.findByRole("button", { name: "Chat with Manushyam support" }));
+    const panel = screen.getByRole("dialog", { name: "Manushyam support chat" });
     await user.click(within(panel).getByRole("button", { name: "Talk to our team" }));
     expect(within(panel).getByRole("link", { name: "Sign in to chat" })).toHaveAttribute("href", "/login?next=%2Ffaq%3Fchat%3Dopen");
     expect(within(panel).getByRole("link", { name: /WhatsApp/ })).toHaveAttribute("href", "https://wa.me/917829600018");
@@ -125,8 +125,8 @@ describe("customer chat widget", () => {
     onClientEvent("chat:send", (p) => (p.body === "too fast" ? { ok: false, error: { code: "RATE_LIMITED", message: "You’re sending messages too fast. Please slow down." } } : { ok: true, message: { id: "m3", chatId: "c1", senderRole: "customer", body: p.body, clientId: p.clientId, createdAt: "2026-10-04T10:02:00Z" } }));
     const user = userEvent.setup();
     renderRoute("/faq");
-    await user.click(await screen.findByRole("button", { name: "Chat with ManushyaM support" }));
-    const panel = screen.getByRole("dialog", { name: "ManushyaM support chat" });
+    await user.click(await screen.findByRole("button", { name: "Chat with Manushyam support" }));
+    const panel = screen.getByRole("dialog", { name: "Manushyam support chat" });
     await user.click(within(panel).getByRole("button", { name: "Talk to our team" }));
     expect(await within(panel).findByText(/A team member will join you shortly/)).toBeInTheDocument();
 
@@ -161,9 +161,9 @@ describe("customer chat widget", () => {
       })
     );
     renderRoute("/faq");
-    expect(await screen.findByRole("button", { name: "Chat with ManushyaM support, 2 new" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Chat with Manushyam support, 2 new" })).toBeInTheDocument();
     act(() => openSupportChat({ orderNumber: "MM261004-7KQ2X" }));
-    const panel = await screen.findByRole("dialog", { name: "ManushyaM support chat" });
+    const panel = await screen.findByRole("dialog", { name: "Manushyam support chat" });
     expect(await within(panel).findByText("Your parcel ships today.")).toBeInTheDocument();
     expect(within(panel).getByText("Chatting with Sunil")).toBeInTheDocument();
   });
@@ -172,7 +172,7 @@ describe("customer chat widget", () => {
     installFakeApi(signedIn(staff));
     renderRoute("/faq");
     await screen.findByRole("button", { name: /^Notifications/ });
-    expect(screen.queryByRole("button", { name: /Chat with ManushyaM support/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Chat with Manushyam support/ })).not.toBeInTheDocument();
   });
 });
 

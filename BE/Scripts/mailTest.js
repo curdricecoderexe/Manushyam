@@ -16,7 +16,7 @@ const { setEnv } = require("../Config/runtime");
   const to = process.argv[2] || env.SUPPORT_EMAIL;
   await sendMail({
     to,
-    subject: "ManushyaM test email",
+    subject: "Manushyam test email",
     heading: "Email is working",
     bodyHtml: `<p style="margin:0">This test was sent from ${env.MAIL_FROM.replace(/</g, "&lt;")} via ${env.SMTP_HOST}.</p>`,
     text: `Email is working. Sent from ${env.MAIL_FROM} via ${env.SMTP_HOST}.`,

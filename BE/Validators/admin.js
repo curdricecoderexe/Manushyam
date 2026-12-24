@@ -56,7 +56,7 @@ const schemas = {
         .string()
         .trim()
         .max(500)
-        .refine((u) => /^\/images\/[\w\-./]+$/.test(u) || /^https:\/\/[^\s"'<>]+$/.test(u), "Use an https image URL"),
+        .refine((u) => /^\/(images|uploads)\/[\w\-./]+$/.test(u) || /^https:\/\/[^\s"'<>]+$/.test(u), "Use an https image URL"),
       alt: z.string().trim().max(160).default(""),
     })
     .strict(),

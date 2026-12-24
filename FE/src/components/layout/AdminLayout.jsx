@@ -116,12 +116,12 @@ function SidebarBrand({ role, collapsed }) {
   return (
     <div className={cn("flex h-16 shrink-0 items-center gap-2.5 px-5", collapsed && "justify-center px-0")}>
       {collapsed ? (
-        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-[#E8C39A] to-[#A0602E] font-display text-lg text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_-4px_rgba(160,96,46,0.8)]" role="img" aria-label="ManushyaM">
+        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-[#E8C39A] to-[#A0602E] font-display text-lg text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_-4px_rgba(160,96,46,0.8)]" role="img" aria-label="Manushyam">
           M
         </span>
       ) : (
         <>
-          <img src={logoIvory} alt="ManushyaM" className="h-9 w-auto" />
+          <img src={logoIvory} alt="Manushyam" className="h-9 w-auto" />
           <span className="rounded-full border border-white/30 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/85">{role}</span>
         </>
       )}

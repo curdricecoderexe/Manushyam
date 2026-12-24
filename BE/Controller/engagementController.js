@@ -6,6 +6,7 @@ const { BlogCategory, BlogPost, liveFilter } = require("../Models/Blog");
 const reviews = require("../Services/reviews");
 const newsletter = require("../Services/newsletter");
 const contact = require("../Services/contact");
+const { notifyStaff } = require("../Services/notifications");
 const { AppError } = require("../Utils/AppError");
 const { logger } = require("../Utils/logger");
 
@@ -63,7 +64,7 @@ async function createReview(req, res) {
     if (err?.code === 11000) throw new AppError(409, "ALREADY_REVIEWED", "You’ve already reviewed this product for this order — you can edit your review instead.");
     throw err;
   }
-  await reviews.recomputeRating(product._id);
+  notifyStaff({ type: "review", title: `New ${rating}★ review to approve`, body: `${product.name}: “${body.slice(0, 120)}”`, link: "/admin/reviews?status=pending" });
   res.status(201).json({ review: { ...review.toPublic(), status: review.status, orderNumber, product: reviews.productCard(product) } });
 }
 
@@ -76,7 +77,11 @@ async function loadOwnReview(req) {
 async function updateReview(req, res) {
   const review = await loadOwnReview(req);
   review.set(req.body);
+  // Changed text goes back to the approval queue, so an approved review can't be edited into something else.
+  const wasPublished = review.status === "published";
+  if (review.isModified()) review.status = "pending";
   await review.save();
+  if (wasPublished && review.status === "pending") notifyStaff({ type: "review", title: "Edited review to approve", body: `“${review.body.slice(0, 120)}”`, link: "/admin/reviews?status=pending" });
   await reviews.recomputeRating(review.product);
   res.json({ review: { ...review.toPublic(), status: review.status } });
 }

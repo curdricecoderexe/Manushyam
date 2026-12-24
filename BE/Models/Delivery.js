@@ -61,7 +61,7 @@ pincodeRuleSchema.methods.toAdmin = function toAdmin() {
 const DeliverySettings = mongoose.models.DeliverySettings || mongoose.model("DeliverySettings", deliverySettingsSchema);
 const PincodeRule = mongoose.models.PincodeRule || mongoose.model("PincodeRule", pincodeRuleSchema);
 
-// Launch policy: free shipping everywhere, COD up to ₹5,000 with no fee (open item: confirm fee/limit).
+// Defaults until an admin sets fees in Admin → Delivery: the standard fee (store-wide or per PIN code) is what customers pay for shipping.
 const DELIVERY_DEFAULTS = {
   standard: { fee: 0, eta: { min: 3, max: 7 } },
   freeShippingThreshold: 0,

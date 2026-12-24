@@ -162,7 +162,7 @@ describe("checkout", () => {
     await user.click(screen.getByRole("button", { name: "Pay ₹998 securely" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/checkout/success/${N}`));
-    expect(options).toMatchObject({ key: "rzp_test_1", order_id: "order_ABC123", amount: 99800, currency: "INR", name: "ManushyaM" });
+    expect(options).toMatchObject({ key: "rzp_test_1", order_id: "order_ABC123", amount: 99800, currency: "INR", name: "Manushyam" });
     expect(fake.calls.find((c) => c.path.endsWith("/payment/verify")).body).toEqual({ razorpay_order_id: "order_ABC123", razorpay_payment_id: "pay_XYZ789", razorpay_signature: "f".repeat(64) });
     expect(await screen.findByRole("heading", { name: "Thank you for your order" })).toBeInTheDocument();
   });

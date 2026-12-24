@@ -30,10 +30,10 @@ function layout({ heading, bodyHtml }) {
   return `<!doctype html><html><body style="margin:0;background:#FBF6EE;font-family:Arial,Helvetica,sans-serif;color:#4A3F36">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FBF6EE;padding:32px 12px"><tr><td align="center">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#FDF9F3;border:1px solid #E6D5BD;border-radius:12px">
-<tr><td style="padding:28px 32px 8px;font-family:Georgia,serif;font-size:26px;color:#2A1608">ManushyaM</td></tr>
+<tr><td style="padding:28px 32px 8px;font-family:Georgia,serif;font-size:26px;color:#2A1608">Manushyam</td></tr>
 <tr><td style="padding:8px 32px 0;font-family:Georgia,serif;font-size:22px;color:#2A1608">${escapeHtml(heading)}</td></tr>
 <tr><td style="padding:12px 32px 28px;font-size:15px;line-height:1.6">${bodyHtml}</td></tr>
-<tr><td style="padding:16px 32px;border-top:1px solid #E6D5BD;font-size:12px;color:#7A6C60">ManushyaM Wellness Pvt. Ltd. · Bengaluru, India</td></tr>
+<tr><td style="padding:16px 32px;border-top:1px solid #E6D5BD;font-size:12px;color:#7A6C60">Manushyam Wellness Pvt. Ltd. · Bengaluru, India</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -60,11 +60,11 @@ async function sendMail({ to, subject, heading, bodyHtml, text, meta, attachment
 }
 
 const OTP_COPY = {
-  register: { subject: "Your ManushyaM verification code", heading: "Verify your email", lead: "Use this code to finish creating your account." },
-  login: { subject: "Your ManushyaM sign-in code", heading: "Confirm it’s you", lead: "Use this code to finish signing in." },
-  reset: { subject: "Reset your ManushyaM password", heading: "Reset your password", lead: "Use this code to set a new password." },
-  cod: { subject: "Confirm your ManushyaM Cash on Delivery order", heading: "Confirm your order", lead: "Enter this code at checkout to confirm your Cash on Delivery order." },
-  refund: { subject: "Confirm the ManushyaM refund", heading: "Confirm the refund", lead: "A refund is being started from the admin console. Use this code to confirm it." },
+  register: { subject: "Your Manushyam verification code", heading: "Verify your email", lead: "Use this code to finish creating your account." },
+  login: { subject: "Your Manushyam sign-in code", heading: "Confirm it’s you", lead: "Use this code to finish signing in." },
+  reset: { subject: "Reset your Manushyam password", heading: "Reset your password", lead: "Use this code to set a new password." },
+  cod: { subject: "Confirm your Manushyam Cash on Delivery order", heading: "Confirm your order", lead: "Enter this code at checkout to confirm your Cash on Delivery order." },
+  refund: { subject: "Confirm the Manushyam refund", heading: "Confirm the refund", lead: "A refund is being started from the admin console. Use this code to confirm it." },
 };
 
 function sendOtpEmail({ to, code, purpose }) {
@@ -79,10 +79,10 @@ function sendAccountExistsEmail({ to }) {
   const url = `${getEnv().APP_URL}/login`;
   return sendMail({
     to,
-    subject: "You already have a ManushyaM account",
+    subject: "You already have a Manushyam account",
     heading: "You already have an account",
     bodyHtml: `<p style="margin:0 0 16px">Someone tried to create a new account with this email. If it was you, simply <a href="${url}" style="color:#8E5A1C">sign in</a> or reset your password.</p>`,
-    text: `You already have a ManushyaM account. Sign in at ${url}`,
+    text: `You already have a Manushyam account. Sign in at ${url}`,
     meta: { purpose: "account-exists" },
   });
 }
@@ -90,10 +90,10 @@ function sendAccountExistsEmail({ to }) {
 function sendPasswordChangedEmail({ to }) {
   return sendMail({
     to,
-    subject: "Your ManushyaM password was changed",
+    subject: "Your Manushyam password was changed",
     heading: "Password changed",
     bodyHtml: `<p style="margin:0">Your password was just changed and all other sessions were signed out. If this wasn’t you, contact ${escapeHtml(getEnv().SUPPORT_EMAIL)} immediately.</p>`,
-    text: `Your ManushyaM password was changed. If this wasn't you, contact ${getEnv().SUPPORT_EMAIL}.`,
+    text: `Your Manushyam password was changed. If this wasn't you, contact ${getEnv().SUPPORT_EMAIL}.`,
     meta: { purpose: "password-changed" },
   });
 }
@@ -104,10 +104,10 @@ function sendAccountDeletedEmail({ to, anonymizedOrders }) {
     : "";
   return sendMail({
     to,
-    subject: "Your ManushyaM account has been deleted",
+    subject: "Your Manushyam account has been deleted",
     heading: "Account deleted",
-    bodyHtml: `<p style="margin:0 0 16px">As you asked, your ManushyaM account and the personal data linked to it have been deleted.</p>${kept}<p style="margin:0;color:#7A6C60">This is the last email you will get from us about this account. If you didn’t ask for this, contact ${escapeHtml(getEnv().SUPPORT_EMAIL)}.</p>`,
-    text: `Your ManushyaM account and the personal data linked to it have been deleted.${anonymizedOrders ? ` GST invoices for ${anonymizedOrders} past order(s) are kept without your personal details.` : ""}`,
+    bodyHtml: `<p style="margin:0 0 16px">As you asked, your Manushyam account and the personal data linked to it have been deleted.</p>${kept}<p style="margin:0;color:#7A6C60">This is the last email you will get from us about this account. If you didn’t ask for this, contact ${escapeHtml(getEnv().SUPPORT_EMAIL)}.</p>`,
+    text: `Your Manushyam account and the personal data linked to it have been deleted.${anonymizedOrders ? ` GST invoices for ${anonymizedOrders} past order(s) are kept without your personal details.` : ""}`,
     meta: { purpose: "account-deleted" },
   });
 }

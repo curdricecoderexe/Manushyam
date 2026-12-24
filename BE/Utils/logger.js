@@ -8,6 +8,10 @@ const logger = pino({
     paths: [
       "req.headers.authorization",
       "req.headers.cookie",
+      // Shared secrets sent as headers: the cron secret, the Shiprocket webhook token, Razorpay's signature.
+      'req.headers["x-cron-secret"]',
+      'req.headers["x-api-key"]',
+      'req.headers["x-razorpay-signature"]',
       'res.headers["set-cookie"]',
       "*.password",
       "*.otp",

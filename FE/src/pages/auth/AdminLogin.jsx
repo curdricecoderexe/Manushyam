@@ -65,7 +65,7 @@ export default function AdminLogin() {
       <form onSubmit={submit} noValidate className="flex flex-col gap-5">
         <div>
           <h1 className="mb-1.5 text-[32px] leading-tight">Team sign in</h1>
-          <p className="text-ink-500">For ManushyaM staff and admins.</p>
+          <p className="text-ink-500">For Manushyam staff and admins.</p>
         </div>
         {errors.form && <p role="alert" className="rounded-md border border-danger-600/30 bg-danger-50 px-4 py-3 text-sm text-danger-600">{errors.form}</p>}
         <Field label="Email" type="email" autoComplete="username" value={form.email} error={errors.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />

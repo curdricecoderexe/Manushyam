@@ -269,6 +269,52 @@ describe("Shiprocket booking", () => {
     expect(await Notification.countDocuments({ title: new RegExp(`Return to origin · ${order.orderNumber}`) })).toBeGreaterThan(0);
   });
 
+  it("end to end: a confirmed order packed with no box chosen gets the best-fitting box, is booked, prints every document and follows the courier to delivered", async () => {
+    // Three boxes; 2 units (520 g) fit "Small" by weight but not by unit count, so "Medium" is the smallest that fits.
+    await BoxSize.create(box({ name: "Small", maxUnits: 1 }));
+    await BoxSize.create(box({ name: "Medium", lengthCm: 25, breadthCm: 20, heightCm: 12, emptyWeightGrams: 120, maxWeightGrams: 3000, maxUnits: 8 }));
+    await BoxSize.create(box({ name: "Large", lengthCm: 35, breadthCm: 25, heightCm: 15, emptyWeightGrams: 200, maxWeightGrams: 8000, maxUnits: 20, isDefault: true }));
+    replies["/manifests/generate"] = { body: { manifest_url: "https://labels.example.com/manifest-7001.pdf" } };
+    replies["/orders/print/invoice"] = { body: { is_invoice_created: true, invoice_url: "https://invoices.example.com/9001.pdf" } };
+    const staff = bearer((await registerAs(app, "staff")).accessToken);
+
+    // Payment collected (COD confirmed with the emailed code) → GST invoice number assigned.
+    const order = await confirmedOrder({ qty: 2 });
+    expect(order.status).toBe("cod_confirmed");
+    expect(order.invoiceNumber).toBeTruthy();
+
+    // Packing books Shiprocket automatically in the suggested box.
+    const packed = await request(app).post(`/api/admin/orders/${order._id}/status`).set(staff).send({ status: "packed" });
+    expect(packed.body.order.status).toBe("packed");
+    expect(packed.body.order.shipment).toMatchObject({ box: { name: "Medium" }, awb: "SR123456789", courier: "Delhivery", labelUrl: "https://labels.example.com/7001.pdf", error: null });
+    expect(called("/orders/create/adhoc")[0].body).toMatchObject({ length: 25, breadth: 20, height: 12, payment_method: "COD", sub_total: 998 });
+
+    // Documents: label (already generated), manifest, Shiprocket invoice and our GST invoice PDF.
+    const id = order._id;
+    expect((await request(app).post(`/api/admin/orders/${id}/shiprocket/label`).set(staff)).body.url).toBe("https://labels.example.com/7001.pdf");
+    expect((await request(app).post(`/api/admin/orders/${id}/manifest`).set(staff)).body.order.shipment.manifestUrl).toBe("https://labels.example.com/manifest-7001.pdf");
+    expect((await request(app).post(`/api/admin/orders/${id}/shiprocket/invoice`).set(staff)).body.url).toBe("https://invoices.example.com/9001.pdf");
+    const gst = await request(app).get(`/api/admin/orders/${id}/invoice`).set(staff).buffer(true).parse((res, cb) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => cb(null, Buffer.concat(chunks)));
+    });
+    expect(gst.headers["content-type"]).toBe("application/pdf");
+    expect(gst.body.subarray(0, 5).toString()).toBe("%PDF-");
+
+    // Courier updates move the order forward on their own.
+    const hook = (body) => request(app).post("/api/webhooks/shipping").set("Content-Type", "application/json").set("x-api-key", SR.SHIPROCKET_WEBHOOK_TOKEN).send(JSON.stringify(body));
+    await hook({ awb: "SR123456789", current_status: "PICKED UP", current_status_id: 42, current_timestamp: "14 11 2026 10:00:00" });
+    expect((await Order.findById(id)).status).toBe("shipped");
+    await hook({ awb: "SR123456789", current_status: "OUT FOR DELIVERY", current_status_id: 17, current_timestamp: "15 11 2026 09:00:00" });
+    expect((await Order.findById(id)).status).toBe("out_for_delivery");
+    await hook({ awb: "SR123456789", current_status: "DELIVERED", current_status_id: 7, current_timestamp: "15 11 2026 14:00:00" });
+    const done = await Order.findById(id);
+    expect(done.status).toBe("delivered");
+    expect(done.deliveredAt).toBeInstanceOf(Date);
+    expect(done.history.map((h) => h.status)).toEqual(["cod_pending_confirmation", "cod_confirmed", "packed", "shipped", "out_for_delivery", "delivered"]);
+  });
+
   it("prints the manifest for a booked shipment", async () => {
     replies["/manifests/generate"] = { status: 400, body: { message: "Manifest already generated" } };
     replies["/manifests/print"] = { body: { manifest_url: "https://labels.example.com/manifest-7001.pdf" } };

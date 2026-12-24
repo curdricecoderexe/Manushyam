@@ -15,7 +15,7 @@ const post = (n, overrides = {}) => ({
   excerpt: `Excerpt for article ${n}.`,
   coverImage: { url: `/images/blog/blog-${n}.jpg`, alt: "" },
   category: { slug: "hair-fall-guide", name: "Hair Fall Guide" },
-  author: { name: "ManushyaM Ayurveda Team", avatar: null },
+  author: { name: "Manushyam Ayurveda Team", avatar: null },
   publishedAt: "2025-05-20T03:30:00.000Z",
   readMinutes: 6,
   isFeatured: n === 1,
@@ -60,7 +60,7 @@ describe("Blogs & Reviews page", () => {
     expect(within(grid).queryByRole("button", { name: /Load More Articles/ })).not.toBeInTheDocument();
     expect(fake.calls.filter((c) => c.path === "/api/blog/posts").at(-1).query).toEqual({ limit: "4", page: "2" });
 
-    const sidebar = screen.getByRole("complementary", { name: "What People Love About ManushyaM" });
+    const sidebar = screen.getByRole("complementary", { name: "What People Love About Manushyam" });
     expect(within(sidebar).getByText(/visible reduction in hair fall/)).toBeInTheDocument();
     expect(within(sidebar).getByText("— Priya S.")).toBeInTheDocument();
     expect(within(sidebar).getByRole("link", { name: /See All Reviews/ })).toHaveAttribute("href", "/solutions/men-anti-hairfall-therapy#reviews");

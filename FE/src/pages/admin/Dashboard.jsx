@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { CircleCheck, TriangleAlert, CircleAlert, OctagonX, Package, Truck, ClipboardList, MessageSquare, Boxes, Wrench, Plus, ShoppingBag } from "lucide-react";
 import { AdminPage, Panel, StatTile } from "../../components/admin/AdminPage";
 import { ColumnChart } from "../../components/admin/ColumnChart";
+import { DashboardInsights } from "../../components/admin/DashboardInsights";
 import { DataTable } from "../../components/admin/controls";
 import { useCountUp } from "../../components/admin/motion";
 import { Skeleton } from "../../components/ui/primitives";
@@ -177,6 +178,8 @@ export default function Dashboard() {
             </div>
 
             <StockHealth stock={data.stock} />
+
+            {isAdmin && <DashboardInsights />}
           </>
         )
       )}

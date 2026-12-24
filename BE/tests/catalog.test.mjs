@@ -204,10 +204,10 @@ describe("seeding", () => {
     expect(again).toEqual({ products: 0, heroSlides: 0, faqs: 0, pages: 0, blogCategories: 0, blogPosts: 0 });
     expect(await addMissingFaqs()).toEqual([]);
     const { Faq } = require("../Models/Content");
-    await Faq.updateOne({ question: "Is shipping free?" }, { $set: { answer: "Edited by the team" } });
+    await Faq.updateOne({ question: "How much is shipping?" }, { $set: { answer: "Edited by the team" } });
     const removed = await Faq.findOneAndDelete({ question: "When will my order ship?" });
     expect(await addMissingFaqs()).toEqual(["When will my order ship?"]);
-    expect((await Faq.findOne({ question: "Is shipping free?" })).answer).toBe("Edited by the team");
+    expect((await Faq.findOne({ question: "How much is shipping?" })).answer).toBe("Edited by the team");
     expect(await Faq.countDocuments({ question: removed.question })).toBe(1);
     expect(await Product.countDocuments()).toBe(4);
     expect((await Product.findOne({ slug: "men-anti-hairfall-therapy" })).name).toBe("Edited name");

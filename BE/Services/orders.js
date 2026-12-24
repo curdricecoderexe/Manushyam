@@ -663,7 +663,7 @@ async function remindInstantOrders(now = new Date(), { leadMs = 45 * 60 * 1000 }
 // --- Fulfilment (staff/admin and courier updates) --------------------------------------------
 
 async function advanceOrder(order, to, { source, by, note, shipment, boxId, partner, articleNumber }) {
-  if (to === "cancelled") return cancelOrder(order, { source, by, reason: note || "Cancelled by ManushyaM" });
+  if (to === "cancelled") return cancelOrder(order, { source, by, reason: note || "Cancelled by Manushyam" });
   if (to === "refunded") throw AppError.badRequest("Use the refund action to refund an order.");
   assertTransition(order.status, to);
   // Reject an unknown box before the order moves to "packed".
@@ -683,7 +683,7 @@ async function advanceOrder(order, to, { source, by, note, shipment, boxId, part
     if (riderName) set["shipment.rider.name"] = riderName;
     if (riderPhone) set["shipment.rider.phone"] = riderPhone;
     if ((riderName || riderPhone) && !order.shipment?.partner) set["shipment.partner"] = "local";
-    if ((riderName || riderPhone) && !rest.courier && !order.shipment?.courier) set["shipment.courier"] = "ManushyaM rider";
+    if ((riderName || riderPhone) && !rest.courier && !order.shipment?.courier) set["shipment.courier"] = "Manushyam rider";
   }
   const updated = await Order.findOneAndUpdate({ _id: order._id, status: order.status }, { $set: set, $push: { history: { status: to, at: new Date(), source, by, note } } }, { new: true });
   if (!updated) throw new AppError(409, "ORDER_CHANGED", "This order was just updated. Please refresh and try again.");

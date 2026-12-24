@@ -38,7 +38,7 @@ function heading(doc, text) {
 
 // A one-file summary of the sales report for sharing (A4, text and tables only).
 function buildSalesPdf(report) {
-  const doc = new PDFDocument({ size: "A4", margin: 48, info: { Title: `Sales report ${report.range.from} to ${report.range.to}`, Author: "ManushyaM" } });
+  const doc = new PDFDocument({ size: "A4", margin: 48, info: { Title: `Sales report ${report.range.from} to ${report.range.to}`, Author: "Manushyam" } });
   const chunks = [];
   doc.on("data", (c) => chunks.push(c));
   const done = new Promise((resolve, reject) => {
@@ -47,7 +47,7 @@ function buildSalesPdf(report) {
   });
 
   const { kpis, previous, range } = report;
-  doc.font("Times-Bold").fontSize(22).fillColor(brown).text("ManushyaM · Sales report");
+  doc.font("Times-Bold").fontSize(22).fillColor(brown).text("Manushyam · Sales report");
   doc.font("Helvetica").fontSize(10).fillColor(muted).text(`${range.from} to ${range.to} (India time) · compared with ${range.previous.from} to ${range.previous.to}`);
   doc.text(`Generated ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}`);
   doc.moveDown(1);

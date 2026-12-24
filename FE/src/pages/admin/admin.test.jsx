@@ -265,15 +265,15 @@ describe("content", () => {
     const { router } = renderRoute("/admin/content?tab=images");
     const card = (await screen.findByRole("heading", { name: "About hero" })).closest("li");
     await u.click(within(card).getByRole("button", { name: "Replace" }));
-    await u.type(within(card).getByLabelText("New image for About hero"), "https://res.cloudinary.com/demo/about.jpg");
+    await u.type(within(card).getByLabelText("New image for About hero"), "https://cdn.example.com/about.jpg");
     await u.clear(within(card).getByLabelText("New image for About hero alt text"));
     await u.type(within(card).getByLabelText("New image for About hero alt text"), "Copper pot");
     await u.click(within(card).getByRole("button", { name: "Save image" }));
-    await waitFor(() => expect(lastCall(fake, "PUT", "/api/admin/appearance/aboutHero")?.body).toEqual({ url: "https://res.cloudinary.com/demo/about.jpg", alt: "Copper pot" }));
+    await waitFor(() => expect(lastCall(fake, "PUT", "/api/admin/appearance/aboutHero")?.body).toEqual({ url: "https://cdn.example.com/about.jpg", alt: "Copper pot" }));
     expect(await within(card).findByText("Custom")).toBeInTheDocument();
 
     await router.navigate("/about");
-    expect(await screen.findByRole("img", { name: "Copper pot" })).toHaveAttribute("src", "https://res.cloudinary.com/demo/about.jpg");
+    expect(await screen.findByRole("img", { name: "Copper pot" })).toHaveAttribute("src", "https://cdn.example.com/about.jpg");
   });
 
   it("adds an FAQ", async () => {
@@ -292,7 +292,7 @@ describe("content", () => {
 
 describe("blog editor", () => {
   it("writes a draft with a slug from the title, then lands on the saved article", async () => {
-    const post = { id: "b1", title: "Oiling 101", slug: "oiling-101", contentHtml: "<p>Warm the oil.</p>", status: "draft", tags: ["oil"], author: { name: "ManushyaM Ayurveda Team" }, category: "k1", isFeatured: false, updatedAt: "2026-10-16T10:00:00Z" };
+    const post = { id: "b1", title: "Oiling 101", slug: "oiling-101", contentHtml: "<p>Warm the oil.</p>", status: "draft", tags: ["oil"], author: { name: "Manushyam Ayurveda Team" }, category: "k1", isFeatured: false, updatedAt: "2026-10-16T10:00:00Z" };
     const fake = installFakeApi(
       base(admin, {
         "GET /api/admin/blog/categories": () => [200, { categories: [{ id: "k1", name: "Hair care", slug: "hair-care" }] }],
@@ -324,7 +324,20 @@ describe("reviews", () => {
     await u.type(screen.getByLabelText("Moderation note (internal)"), "spam link");
     await u.click(screen.getByRole("button", { name: "Hide" }));
     await waitFor(() => expect(lastCall(fake, "PATCH", "/api/admin/reviews/r1")?.body).toEqual({ status: "hidden", note: "spam link" }));
-    expect(await screen.findByRole("button", { name: "Show" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Approve" })).toBeInTheDocument();
+  });
+
+  it("opens on the approval queue and approves a pending review", async () => {
+    const review = { id: "r2", rating: 5, title: "Great", body: "Hair fall reduced in three weeks.", authorName: "Priya S.", status: "pending", createdAt: "2026-10-10T10:00:00Z", product: { slug: "men", name: "Men Therapy" }, orderNumber: "MM261004-7KQ2X", customer: { name: "Priya Sharma", email: "p@example.com" } };
+    const fake = installFakeApi(base(admin, { "GET /api/admin/reviews": () => [200, { reviews: [review], page: 1, pages: 1, total: 1 }], "PATCH /api/admin/reviews/r2": (body) => [200, { review: { ...review, status: body.status } }] }));
+    const u = userEvent.setup();
+    renderRoute("/admin/reviews");
+    expect(await screen.findByText("Awaiting approval", { selector: "span" })).toBeInTheDocument();
+    expect(lastCall(fake, "GET", "/api/admin/reviews")?.query.status).toBe("pending");
+    await u.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(lastCall(fake, "PATCH", "/api/admin/reviews/r2")?.body).toEqual({ status: "published" }));
+    expect(await screen.findByRole("button", { name: "Hide" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
   });
 });
 
@@ -498,5 +511,40 @@ describe("shipping integrations", () => {
     await u.click(within(form).getByRole("button", { name: "Test connection" }));
     expect(await within(form).findByText(/no pickup address named/)).toBeInTheDocument();
     expect(within(form).getByText(/Warehouse/)).toBeInTheDocument();
+  });
+});
+
+describe("store settings: social media", () => {
+  const settings = { announcements: ["COD Available"], heroSubline: "", rating: { value: 4.8, source: "on Amazon" }, trustedBy: "", social: { instagram: "https://instagram.com/old", facebook: "", youtube: "", x: "", linkedin: "", pinterest: "" } };
+
+  it("lets admins set and clear the footer's social links", async () => {
+    const fake = installFakeApi(
+      base(admin, {
+        "GET /api/admin/settings": () => [200, { settings }],
+        "PUT /api/admin/settings": (body) => [200, { settings: { ...settings, ...body } }],
+      })
+    );
+    const u = userEvent.setup();
+    renderRoute("/admin/settings");
+    const instagram = await screen.findByLabelText("Instagram");
+    expect(instagram).toHaveValue("https://instagram.com/old");
+    await u.clear(instagram);
+    await u.type(screen.getByLabelText("YouTube"), "  https://youtube.com/@manushyam ");
+    await u.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() =>
+      expect(lastCall(fake, "PUT", "/api/admin/settings")?.body.social).toEqual({ instagram: "", facebook: "", youtube: "https://youtube.com/@manushyam", x: "", linkedin: "", pinterest: "" })
+    );
+  });
+
+  it("shows only the networks that have a link in the store footer", async () => {
+    installFakeApi({
+      "GET /api/settings": () => [200, { settings: { ...settings, social: { ...settings.social, facebook: "https://facebook.com/manushyam" } } }],
+    });
+    renderRoute("/about");
+    const footer = await screen.findByRole("contentinfo");
+    await waitFor(() => expect(within(footer).getByRole("link", { name: "Facebook" })).toHaveAttribute("href", "https://facebook.com/manushyam"));
+    expect(within(footer).getByRole("link", { name: "Instagram" })).toHaveAttribute("href", "https://instagram.com/old");
+    expect(within(footer).queryByRole("link", { name: "YouTube" })).toBeNull();
+    expect(within(footer).queryByRole("link", { name: "Pinterest" })).toBeNull();
   });
 });

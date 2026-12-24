@@ -14,12 +14,12 @@ const objectId = z.string().regex(/^[a-f\d]{24}$/i, "Invalid id");
 const text = (max) => z.string().trim().max(max);
 const paise = z.number().int("Use whole paise").min(0).max(10_000_000);
 
-// Images must be https (Cloudinary/CDN) or a site-relative /images/ path. Blocks javascript:/data: URLs.
+// Images must be https, a bundled /images/ path or an uploaded /uploads/ path. Blocks javascript:/data: URLs.
 const imageUrl = z
   .string()
   .trim()
   .max(500)
-  .refine((u) => /^\/images\/[\w\-./]+$/.test(u) || /^https:\/\/[^\s"'<>]+$/.test(u), "Use an https image URL");
+  .refine((u) => /^\/(images|uploads)\/[\w\-./]+$/.test(u) || /^https:\/\/[^\s"'<>]+$/.test(u), "Use an https image URL");
 const image = z.object({ url: imageUrl, alt: text(160).default("") }).strict();
 // Internal links (/solutions?for=men) or https URLs only.
 const href = z
@@ -149,12 +149,40 @@ const page = z
   })
   .strict();
 
+// Each social link must be an https profile on that network's own site (or empty to hide the icon).
+const SOCIAL_HOSTS = {
+  instagram: ["instagram.com"],
+  facebook: ["facebook.com", "fb.com"],
+  youtube: ["youtube.com", "youtu.be"],
+  x: ["x.com", "twitter.com"],
+  linkedin: ["linkedin.com"],
+  pinterest: ["pinterest.com", "pinterest.co.in", "pin.it"],
+};
+const onHost = (hosts) => (u) => {
+  if (!u) return true;
+  try {
+    const url = new URL(u);
+    const host = url.hostname.toLowerCase();
+    return url.protocol === "https:" && !url.username && !url.password && hosts.some((h) => host === h || host.endsWith(`.${h}`));
+  } catch {
+    return false;
+  }
+};
+const social = z
+  .object(
+    Object.fromEntries(
+      Object.entries(SOCIAL_HOSTS).map(([k, hosts]) => [k, text(200).refine(onHost(hosts), `Use an https link on ${hosts[0]}`).optional()])
+    )
+  )
+  .strict();
+
 const settings = z
   .object({
     announcements: z.array(text(60).min(1)).max(6).optional(),
     heroSubline: text(120).optional(),
     rating: z.object({ value: z.number().min(0).max(5), source: text(60) }).strict().optional(),
     trustedBy: text(120).optional(),
+    social: social.optional(),
   })
   .strict();
 

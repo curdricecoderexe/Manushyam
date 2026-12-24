@@ -120,8 +120,8 @@ export function Header() {
             <Menu strokeWidth={1.7} />
           </button>
 
-          <Link to="/" aria-label="ManushyaM home" data-brand-logo className="shrink-0">
-            <img src={logo} alt="ManushyaM" className="h-10 w-auto sm:h-11 xl:h-[54px]" />
+          <Link to="/" aria-label="Manushyam home" data-brand-logo className="shrink-0">
+            <img src={logo} alt="Manushyam" className="h-10 w-auto sm:h-11 xl:h-[54px]" />
           </Link>
 
           <nav aria-label="Main" className="hidden items-center gap-7 xl:flex 2xl:gap-9">
@@ -186,7 +186,7 @@ export function Header() {
       {drawerOpen && (
         <div role="dialog" aria-modal="true" aria-label="Menu" className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-cream-100 xl:hidden">
           <div className="flex items-center justify-between border-b border-sand-400 px-4 py-2">
-            <img src={logo} alt="ManushyaM" className="h-10 w-auto" />
+            <img src={logo} alt="Manushyam" className="h-10 w-auto" />
             <button type="button" aria-label="Close menu" className="flex h-11 w-11 items-center justify-center text-cocoa-900" onClick={() => setDrawerOpen(false)}>
               <X strokeWidth={1.7} />
             </button>

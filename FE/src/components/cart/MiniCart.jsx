@@ -16,7 +16,7 @@ export function MiniCart() {
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <path d="M5 12l5 5 9-10" />
           </svg>
-          Added to cart · Free shipping unlocked
+          Added to cart
         </p>
       )}
       <ul className="flex flex-1 flex-col px-5 py-2.5">

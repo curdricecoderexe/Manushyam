@@ -12,8 +12,8 @@ const reviewSchema = new mongoose.Schema(
     rating: { type: Number, required: true, min: 1, max: 5, validate: Number.isInteger },
     title: { type: String, trim: true, maxlength: 80 },
     body: { type: String, required: true, trim: true, minlength: 10, maxlength: 1000 },
-    // Published straight away; admins can hide a review (spam, abuse) or delete it.
-    status: { type: String, enum: ["published", "hidden"], default: "published", index: true },
+    // New and edited reviews wait for an admin: "pending" until approved ("published") or hidden. Only published ones are public.
+    status: { type: String, enum: ["pending", "published", "hidden"], default: "pending", index: true },
     moderationNote: { type: String, maxlength: 200 },
     moderatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },

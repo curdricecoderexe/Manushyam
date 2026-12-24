@@ -29,7 +29,7 @@ const CARDS = [
   { title: "WhatsApp Support", sub: "Quickest way to get help", value: CONTACT.whatsappDisplay, href: `https://wa.me/${CONTACT.whatsapp}`, icon: WA_PATH, whatsapp: true },
   { title: "Support Line", sub: "Call us, 9 am – 7 pm", value: CONTACT.phoneDisplay, href: `tel:${CONTACT.phone}`, icon: "M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z" },
   { title: "Email Support", sub: "Drop us an email", value: CONTACT.careEmail, href: `mailto:${CONTACT.careEmail}`, icon: "M3 6h18v12H3zM3 6l9 7 9-7" },
-  { title: "Business Address", sub: "Bengaluru, Karnataka, India", value: "ManushyaM Wellness Pvt. Ltd.\n4th Floor, 12th Main, Indiranagar, Bengaluru, Karnataka – 560038", href: "https://maps.google.com/?q=Indiranagar+Bengaluru+560038", icon: "M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12zM12 6.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" },
+  { title: "Business Address", sub: "Bengaluru, Karnataka, India", value: "Manushyam Wellness Pvt. Ltd.\n4th Floor, 12th Main, Indiranagar, Bengaluru, Karnataka – 560038", href: "https://maps.google.com/?q=Indiranagar+Bengaluru+560038", icon: "M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12zM12 6.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" },
   { title: "Order Support", sub: "Help with orders & tracking", value: "Track your order", href: "/track-order", icon: "M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10" },
   { title: "Collaboration Queries", sub: "Partnerships & collaborations", value: CONTACT.helloEmail, href: `mailto:${CONTACT.helloEmail}`, icon: "M2 12l4-4 4 2 4-4 4 4 4-2M6 8l6 8 6-8" },
 ];

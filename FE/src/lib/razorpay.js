@@ -38,7 +38,7 @@ export async function payWithRazorpay(next, { description }) {
       order_id: next.razorpayOrderId,
       amount: next.amount,
       currency: next.currency,
-      name: "ManushyaM",
+      name: "Manushyam",
       description,
       prefill: next.prefill,
       // Every payment carries the order number, so it can be matched later even if this page is lost.

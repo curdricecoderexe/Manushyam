@@ -43,7 +43,7 @@ export default function TrackOrder() {
 
   return (
     <div className="container-page pb-24 pt-10">
-      <Seo title="Track your order" description="Check the delivery status of your ManushyaM order." path="/track-order" />
+      <Seo title="Track your order" description="Check the delivery status of your Manushyam order." path="/track-order" />
       <SectionTitle as="h1" subtitle="Enter your order number and email to see where your ritual is.">
         Track your order
       </SectionTitle>

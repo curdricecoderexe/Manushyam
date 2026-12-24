@@ -136,7 +136,7 @@ async function acceptChat(chatId, user) {
     const exists = await Chat.exists({ _id: chatId });
     throw exists ? new AppError(409, "CHAT_TAKEN", "Another team member has already picked up this conversation.") : AppError.notFound("Conversation not found");
   }
-  await systemMessage(chat, `${firstName(me.name)} from ManushyaM has joined the chat.`);
+  await systemMessage(chat, `${firstName(me.name)} from Manushyam has joined the chat.`);
   notify(chat.customer, { type: "chat", title: "Support has joined your chat", body: `${firstName(me.name)} is ready to help.`, link: "/account?chat=open" });
   emit(STAFF_ROOM, "queue:updated", { chatId: String(chat._id) });
   await broadcastChat(chat._id);
@@ -150,7 +150,7 @@ async function closeChat(chatId, user) {
   if (!byCustomer && user.role === "staff" && String(chat.assignedTo?._id) !== String(user.id)) throw AppError.forbidden("Only the assigned team member can close this conversation.");
   const updated = await Chat.findOneAndUpdate({ _id: chat._id, status: { $ne: "closed" } }, { $set: { status: "closed", closedAt: new Date(), closedBy: byCustomer ? "customer" : user.role } }, { new: true });
   if (updated) {
-    await systemMessage(updated, byCustomer ? "You closed this conversation." : "This conversation was closed by ManushyaM support. Reopen it any time if you need more help.");
+    await systemMessage(updated, byCustomer ? "You closed this conversation." : "This conversation was closed by Manushyam support. Reopen it any time if you need more help.");
     if (chat.status === "pending") emit(STAFF_ROOM, "queue:updated", { chatId: String(chat._id) });
     await broadcastChat(chat._id);
   }

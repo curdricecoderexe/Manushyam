@@ -524,7 +524,7 @@ async function iocs(req, res) {
   const stamp = new Date().toISOString().slice(0, 10);
   if (format === "txt") {
     res.attachment(`manushyam-blocklist-${stamp}.txt`);
-    return res.type("text/plain").send(`# ManushyaM attacker IPs, last ${days} days, generated ${new Date().toISOString()}\n${out.map((x) => x.ip).join("\n")}\n`);
+    return res.type("text/plain").send(`# Manushyam attacker IPs, last ${days} days, generated ${new Date().toISOString()}\n${out.map((x) => x.ip).join("\n")}\n`);
   }
   if (format === "csv") {
     res.attachment(`manushyam-iocs-${stamp}.csv`);

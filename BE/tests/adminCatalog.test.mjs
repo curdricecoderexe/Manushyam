@@ -6,7 +6,7 @@ import { buildApp, startDb, stopDb, clearDb, registerUser, registerAs, bearer } 
 const require = createRequire(import.meta.url);
 const { Product } = require("../Models/Product.js");
 const { seedCatalog } = require("../Services/seed.js");
-const { sniffImageType, signParams } = require("../Services/uploads.js");
+const { sniffImageType } = require("../Services/uploads.js");
 
 const app = buildApp();
 
@@ -26,7 +26,7 @@ const newProduct = (overrides = {}) => ({
   audience: "unisex",
   type: "oil",
   status: "published",
-  images: [{ url: "https://res.cloudinary.com/demo/image/upload/oil.jpg", alt: "Oil bottle" }],
+  images: [{ url: "https://cdn.example.com/oil.jpg", alt: "Oil bottle" }],
   variants: [
     { sku: "MM-BHR-100", label: "100 ml", price: 34900, mrp: 39900, stock: 40 },
     { sku: "MM-BHR-200", label: "200 ml", price: 59900, stock: 0 },
@@ -182,6 +182,33 @@ describe("CMS", () => {
     expect((await request(app).get("/api/settings")).body.settings).toMatchObject({ heroSubline: "Results from the 3rd application", rating: { value: 4.9 }, trustedBy: expect.stringContaining("10,000") });
   });
 
+  it("stores social links on each network's own https site, and empty to hide one", async () => {
+    const auth = bearer((await registerAs(app, "admin")).accessToken);
+    expect((await request(app).get("/api/settings")).body.settings.social).toEqual({ instagram: "", facebook: "", youtube: "", x: "", linkedin: "", pinterest: "" });
+
+    const ok = await request(app)
+      .put("/api/admin/settings")
+      .set(auth)
+      .send({ social: { instagram: "https://www.instagram.com/manushyam", youtube: "https://youtube.com/@manushyam", x: "https://twitter.com/manushyam", pinterest: "https://in.pinterest.com/manushyam", facebook: "", linkedin: "" } });
+    expect(ok.status).toBe(200);
+    expect((await request(app).get("/api/settings")).body.settings.social).toMatchObject({ instagram: "https://www.instagram.com/manushyam", x: "https://twitter.com/manushyam", facebook: "" });
+
+    for (const [network, url] of [
+      ["instagram", "http://instagram.com/manushyam"],
+      ["instagram", "https://evil.example/instagram.com"],
+      ["facebook", "https://facebook.com.evil.example/x"],
+      ["youtube", "javascript:alert(1)"],
+      ["linkedin", "https://user:pass@linkedin.com/company/x"],
+    ]) {
+      const res = await request(app).put("/api/admin/settings").set(auth).send({ social: { [network]: url } });
+      expect(res.status, url).toBe(400);
+    }
+    expect((await request(app).put("/api/admin/settings").set(auth).send({ social: { tiktok: "https://tiktok.com/@x" } })).status).toBe(400);
+    // Saving one link keeps the others.
+    expect((await request(app).put("/api/admin/settings").set(auth).send({ social: { facebook: "https://facebook.com/manushyam" } })).status).toBe(200);
+    expect((await request(app).get("/api/settings")).body.settings.social).toMatchObject({ facebook: "https://facebook.com/manushyam", instagram: "https://www.instagram.com/manushyam" });
+  });
+
   it("only accepts site paths or https links for slide buttons", async () => {
     const admin = await registerAs(app, "admin");
     for (const href of ["javascript:alert(1)", "//evil.example", "http://evil.example"]) {
@@ -208,19 +235,13 @@ describe("image uploads", () => {
     expect(sniffImageType(Buffer.from("GIF89a-------"))).toBeNull();
   });
 
-  it("signs Cloudinary params in sorted order", () => {
-    expect(signParams({ timestamp: 1, folder: "a" }, "s")).toBe(require("crypto").createHash("sha1").update("folder=a&timestamp=1s").digest("hex"));
-  });
-
-  it("rejects disguised files and reports when uploads are not configured", async () => {
+  it("rejects disguised and missing files", async () => {
     const staff = await registerAs(app, "staff");
     const auth = bearer(staff.accessToken);
     const disguised = await request(app).post("/api/admin/uploads").set(auth).attach("file", svg, { filename: "x.png", contentType: "image/png" });
     expect(disguised.status).toBe(400);
     const missing = await request(app).post("/api/admin/uploads").set(auth).field("folder", "products");
     expect(missing.status).toBe(400);
-    const real = await request(app).post("/api/admin/uploads").set(auth).attach("file", png, { filename: "x.png", contentType: "image/png" });
-    expect(real.status).toBe(503);
   });
 
   it("rejects files over 5 MB", async () => {
@@ -230,22 +251,39 @@ describe("image uploads", () => {
     expect(res.status).toBe(413);
   });
 
-  it("uploads to Cloudinary when configured", async () => {
-    const configured = buildApp({ CLOUDINARY_CLOUD_NAME: "demo", CLOUDINARY_API_KEY: "key", CLOUDINARY_API_SECRET: "secret" });
-    const staff = await registerAs(configured, "staff");
-    const realFetch = globalThis.fetch;
-    const fetchMock = vi.fn(async (url, init) => {
-      if (!String(url).startsWith("https://api.cloudinary.com/")) return realFetch(url, init);
-      return new Response(JSON.stringify({ secure_url: "https://res.cloudinary.com/demo/image/upload/v1/manushyam/products/abc.png", width: 800, height: 800, bytes: 72, format: "png", public_id: "manushyam/products/abc" }), { status: 200 });
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const res = await request(configured).post("/api/admin/uploads").set(bearer(staff.accessToken)).attach("file", png, { filename: "x.png", contentType: "image/png" });
-    expect(res.status).toBe(201);
-    expect(res.body.image.url).toMatch(/^https:\/\/res\.cloudinary\.com\//);
-    const [url, init] = fetchMock.mock.calls.find(([u]) => String(u).includes("cloudinary"));
-    expect(url).toBe("https://api.cloudinary.com/v1_1/demo/image/upload");
-    expect(init.body.get("signature")).toMatch(/^[a-f0-9]{40}$/);
-    expect(init.body.get("api_secret")).toBeNull();
+  it("saves images on the server and serves them from /uploads", async () => {
+    const fs = require("fs");
+    const os = require("os");
+    const path = require("path");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mm-uploads-"));
+    const local = buildApp({ UPLOAD_DIR: dir });
+    try {
+      const staff = await registerAs(local, "staff");
+      const res = await request(local).post("/api/admin/uploads").set(bearer(staff.accessToken)).field("folder", "content").attach("file", png, { filename: "../../evil.png", contentType: "image/png" });
+      expect(res.status).toBe(201);
+      // A random name with the sniffed extension: the client's file name is never used.
+      expect(res.body.image).toEqual({ url: expect.stringMatching(/^\/uploads\/content\/[a-z0-9]+-[a-f0-9]{16}\.png$/), bytes: png.length, format: "png" });
+      expect(fs.readFileSync(path.join(dir, res.body.image.url.replace("/uploads/", ""))).equals(png)).toBe(true);
+
+      const served = await request(local).get(res.body.image.url);
+      expect(served.status).toBe(200);
+      expect(served.headers["content-type"]).toBe("image/png");
+      expect(served.headers["cache-control"]).toContain("immutable");
+      expect(served.headers["x-content-type-options"]).toBe("nosniff");
+
+      // The upload path is accepted when saving a product image.
+      const product = await request(local).post("/api/admin/products").set(bearer(staff.accessToken)).send(newProduct({ slug: "uploaded-oil", images: [{ url: res.body.image.url, alt: "Oil" }] }));
+      expect(product.status).toBe(201);
+
+      expect((await request(local).get("/uploads/content/missing.png")).status).toBe(404);
+      expect((await request(local).get("/uploads/../package.json")).status).toBe(404);
+      expect((await request(local).get("/uploads/content/.hidden")).status).toBe(404);
+      // An unknown folder falls back to products.
+      const other = await request(local).post("/api/admin/uploads").set(bearer(staff.accessToken)).field("folder", "../etc").attach("file", png, { filename: "x.png", contentType: "image/png" });
+      expect(other.body.image.url).toMatch(/^\/uploads\/products\//);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

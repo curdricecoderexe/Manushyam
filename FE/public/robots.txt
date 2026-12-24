@@ -1,4 +1,4 @@
-# ManushyaM storefront
+# Manushyam storefront
 User-agent: *
 Allow: /
 Disallow: /admin

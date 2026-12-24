@@ -12,6 +12,15 @@ import { clearQueryCache } from "../../lib/query";
 import { formatDateTime } from "../../lib/orders";
 import { IntegrationSettings } from "../../components/admin/IntegrationSettings";
 
+const SOCIAL_FIELDS = [
+  { key: "instagram", label: "Instagram", placeholder: "https://instagram.com/manushyam" },
+  { key: "facebook", label: "Facebook", placeholder: "https://facebook.com/manushyam" },
+  { key: "youtube", label: "YouTube", placeholder: "https://youtube.com/@manushyam" },
+  { key: "x", label: "X (Twitter)", placeholder: "https://x.com/manushyam" },
+  { key: "linkedin", label: "LinkedIn", placeholder: "https://linkedin.com/company/manushyam" },
+  { key: "pinterest", label: "Pinterest", placeholder: "https://pinterest.com/manushyam" },
+];
+
 function SiteSettings() {
   const { toast } = useToast();
   const [v, setV] = useState(null);
@@ -19,7 +28,7 @@ function SiteSettings() {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     api("/api/admin/settings")
-      .then(({ settings }) => setV({ announcements: settings.announcements, heroSubline: settings.heroSubline, ratingValue: String(settings.rating.value), ratingSource: settings.rating.source, trustedBy: settings.trustedBy }))
+      .then(({ settings }) => setV({ announcements: settings.announcements, heroSubline: settings.heroSubline, ratingValue: String(settings.rating.value), ratingSource: settings.rating.source, trustedBy: settings.trustedBy, social: { ...settings.social } }))
       .catch((err) => setError(err.message));
   }, []);
   if (!v) return error ? <ErrorNote>{error}</ErrorNote> : <Skeleton className="h-64" />;
@@ -33,7 +42,7 @@ function SiteSettings() {
     try {
       await api("/api/admin/settings", {
         method: "PUT",
-        body: { announcements: v.announcements.map((a) => a.trim()).filter(Boolean), heroSubline: v.heroSubline, rating: { value: Number(v.ratingValue), source: v.ratingSource }, trustedBy: v.trustedBy },
+        body: { announcements: v.announcements.map((a) => a.trim()).filter(Boolean), heroSubline: v.heroSubline, rating: { value: Number(v.ratingValue), source: v.ratingSource }, trustedBy: v.trustedBy, social: Object.fromEntries(SOCIAL_FIELDS.map((f) => [f.key, (v.social?.[f.key] ?? "").trim()])) },
       });
       clearQueryCache();
       toast({ message: "Store settings saved." });
@@ -70,6 +79,23 @@ function SiteSettings() {
           <Field label="Rating shown" type="number" min="0" max="5" step="0.1" {...bind("ratingValue")} />
           <Field label="Rating source" maxLength={60} {...bind("ratingSource")} hint="e.g. on Amazon & Flipkart" />
           <Field label="Trusted-by line" maxLength={120} {...bind("trustedBy")} className="sm:col-span-2" />
+        </div>
+      </Panel>
+      <Panel title="Social media">
+        <div className="grid gap-4 p-5 sm:grid-cols-2">
+          <p className="text-sm text-ink-500 sm:col-span-2">Shown as icons in the store footer. Leave a link empty to hide that icon.</p>
+          {SOCIAL_FIELDS.map((f) => (
+            <Field
+              key={f.key}
+              label={f.label}
+              type="url"
+              inputMode="url"
+              maxLength={200}
+              placeholder={f.placeholder}
+              value={v.social?.[f.key] ?? ""}
+              onChange={(e) => setV((s) => ({ ...s, social: { ...s.social, [f.key]: e.target.value } }))}
+            />
+          ))}
         </div>
       </Panel>
       <ErrorNote>{error}</ErrorNote>

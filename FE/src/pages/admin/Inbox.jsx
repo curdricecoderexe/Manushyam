@@ -19,7 +19,7 @@ const SUB_STATUS = { pending: ["Awaiting confirmation", "amber"], subscribed: ["
 function Message({ m, onStatus }) {
   const [open, setOpen] = useState(false);
   const [label, tone] = MESSAGE_STATUS[m.status];
-  const subject = `Re: your message to ManushyaM (${SUBJECTS[m.subject]})`;
+  const subject = `Re: your message to Manushyam (${SUBJECTS[m.subject]})`;
   return (
     <li className="px-5 py-3">
       <button

@@ -183,7 +183,7 @@ function Summary() {
           )}
           <div className="flex justify-between">
             <dt>Shipping</dt>
-            <dd className="text-leaf-800">{cart.shipping ? formatPaise(cart.shipping) : "Free"}</dd>
+            <dd className={cart.shipping ? "text-cocoa-900" : "text-ink-500"}>{cart.shipping ? formatPaise(cart.shipping) : "Calculated at checkout"}</dd>
           </div>
           <div className="flex justify-between gap-4 text-[13px] text-ink-500">
             <dt>Delivery estimate</dt>
@@ -284,7 +284,7 @@ export default function Cart() {
       <div className="container-page pb-24 pt-8">
         <h1 className="mb-1.5 text-[clamp(34px,3.6vw,48px)]">Your Cart</h1>
         <p className="mb-7 text-[15px] text-ink-500">
-          {cart.count} {cart.count === 1 ? "item" : "items"} · Free shipping on every order
+          {cart.count} {cart.count === 1 ? "item" : "items"} · Shipping calculated at checkout
         </p>
 
         {error && !lines.length ? (
@@ -318,7 +318,7 @@ export default function Cart() {
                 <p className="flex items-center gap-3 rounded-[10px] border border-[#C6DCCB] bg-leaf-50 px-4 py-3 text-sm text-leaf-800">
                   <PathIcon d={ICONS.truck} size={18} strokeWidth={1.8} />
                   <span>
-                    You’ve unlocked <strong>free shipping</strong>. Orders ship within 24 hours.
+                    Orders ship within 24 hours. <strong>Shipping charges</strong> depend on your location and are shown at checkout.
                   </span>
                 </p>
                 {cart.issues.length > 0 && (

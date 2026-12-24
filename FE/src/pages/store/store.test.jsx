@@ -304,7 +304,7 @@ describe("static content pages", () => {
   it("renders How it Works & Ingredients with concern links", async () => {
     installFakeApi(catalogApi());
     renderRoute("/ingredients");
-    expect(await screen.findByRole("heading", { level: 1, name: /How\s*ManushyaM™ Works/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: /How\s*Manushyam™ Works/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "DHT BLOCKER" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Shop now — Dandruff & Itchy Scalp/ })).toHaveAttribute("href", "/solutions?concern=dandruff");
     expect(screen.getByText("Korean Ginseng Extract")).toBeInTheDocument();

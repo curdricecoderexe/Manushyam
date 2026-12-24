@@ -97,6 +97,8 @@ export const routes = [
           { path: "products/:id", ...page(() => import("../pages/admin/ProductEditor")) },
           { path: "support", ...page(() => import("../pages/admin/SupportDesk")) },
           { path: "inbox", ...page(() => import("../pages/admin/Inbox")) },
+          // Staff see shipments; the wallet card is admin-only (the API refuses staff too).
+          { path: "shiprocket", ...page(() => import("../pages/admin/Shiprocket")) },
           // Admin-only screens (the API refuses staff too).
           {
             element: <ProtectedRoute roles={["admin"]} />,
@@ -108,6 +110,7 @@ export const routes = [
               { path: "delivery", ...page(() => import("../pages/admin/Delivery")) },
               { path: "boxes", ...page(() => import("../pages/admin/BoxSizes")) },
               { path: "payments", ...page(() => import("../pages/admin/Payments")) },
+              { path: "razorpay", ...page(() => import("../pages/admin/Razorpay")) },
               { path: "content", ...page(() => import("../pages/admin/Content")) },
               { path: "blog", ...page(() => import("../pages/admin/BlogPosts")) },
               { path: "blog/new", ...page(() => import("../pages/admin/BlogEditor")) },

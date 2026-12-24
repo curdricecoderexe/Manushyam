@@ -165,4 +165,60 @@ async function salesReport(query) {
   };
 }
 
-module.exports = { salesReport, resolveRange, istDay, addDays };
+// --- Dashboard insights -------------------------------------------------------------------------
+
+const hasReached = (statuses) => ({ $or: [{ $in: ["$status", statuses] }, { $gt: [{ $size: { $setIntersection: [{ $ifNull: ["$history.status", []] }, statuses] } }, 0] }] });
+
+// When confirmed orders come in: a 7 × 24 grid (weekday 0 = Sunday, hour 0–23, India time).
+async function orderHeatmap(range) {
+  const rows = await Order.aggregate([
+    { $match: confirmedIn(range.since, range.until) },
+    { $group: { _id: { d: { $subtract: [{ $dayOfWeek: { date: "$createdAt", timezone: TZ } }, 1] }, h: { $hour: { date: "$createdAt", timezone: TZ } } }, n: { $sum: 1 } } },
+  ]);
+  const grid = Array.from({ length: 7 }, () => Array(24).fill(0));
+  for (const r of rows) grid[r._id.d][r._id.h] = r.n;
+  return grid;
+}
+
+// Where confirmed orders ship to, by state (top 8, the rest folded into "Other").
+async function stateMix(range) {
+  const rows = await Order.aggregate([
+    { $match: confirmedIn(range.since, range.until) },
+    { $group: { _id: { $ifNull: ["$address.state", "Unknown"] }, orders: { $sum: 1 }, revenue: { $sum: keptNet } } },
+    { $sort: { revenue: -1, orders: -1, _id: 1 } },
+  ]);
+  const top = rows.slice(0, 8).map((r) => ({ state: r._id || "Unknown", orders: r.orders, revenue: r.revenue }));
+  const rest = rows.slice(8);
+  if (rest.length) top.push({ state: "Other", orders: rest.reduce((n, r) => n + r.orders, 0), revenue: rest.reduce((n, r) => n + r.revenue, 0) });
+  return top;
+}
+
+// Order funnel for orders placed in the range: placed → confirmed → shipped → delivered.
+async function funnel(range) {
+  const [r] = await Order.aggregate([
+    { $match: { createdAt: { $gte: range.since, $lt: range.until } } },
+    {
+      $group: {
+        _id: null,
+        placed: { $sum: 1 },
+        confirmed: { $sum: { $cond: [{ $ne: [{ $type: "$invoiceNumber" }, "missing"] }, 1, 0] } },
+        shipped: { $sum: { $cond: [hasReached(["shipped", "out_for_delivery", "delivered", "rto"]), 1, 0] } },
+        delivered: { $sum: { $cond: [hasReached(["delivered"]), 1, 0] } },
+      },
+    },
+  ]);
+  return [
+    { stage: "placed", count: r?.placed ?? 0 },
+    { stage: "confirmed", count: r?.confirmed ?? 0 },
+    { stage: "shipped", count: r?.shipped ?? 0 },
+    { stage: "delivered", count: r?.delivered ?? 0 },
+  ];
+}
+
+async function dashboardInsights(query) {
+  const range = resolveRange(query);
+  const [heatmap, states, stages] = await Promise.all([orderHeatmap(range), stateMix(range), funnel(range)]);
+  return { range: { from: range.from, to: range.to, days: range.days }, heatmap, states, funnel: stages };
+}
+
+module.exports = { salesReport, dashboardInsights, resolveRange, istDay, addDays };

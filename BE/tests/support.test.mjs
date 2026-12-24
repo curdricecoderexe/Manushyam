@@ -128,7 +128,7 @@ describe("chat over REST", () => {
     const hist = await request(app).get(`/api/chat/${id}/messages`).set(c);
     expect(hist.body.messages.map((m) => [m.senderRole, m.body])).toEqual([
       ["customer", "Where is my order?"],
-      ["system", "Sunil from ManushyaM has joined the chat."],
+      ["system", "Sunil from Manushyam has joined the chat."],
       ["staff", "Let me check that for you."],
     ]);
     expect(hist.body.messages[2].senderName).toBe("Sunil");

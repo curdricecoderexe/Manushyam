@@ -16,6 +16,14 @@
   status = 200
   force = true
 
+# Uploaded product and page images are stored on the API server. Proxied so they load from the
+# storefront's own domain (same as the bundled /images files).
+[[redirects]]
+  from = "/uploads/*"
+  to = "https://api.manushyam.com/uploads/:splat"
+  status = 200
+  force = true
+
 # Single-page app: every other path is rendered by the client router (404s included).
 [[redirects]]
   from = "/*"
@@ -34,7 +42,13 @@
     Cross-Origin-Opener-Policy = "same-origin-allow-popups"
     # No inline scripts anywhere (the build has none; JSON-LD blocks are data, not script).
     # Inline style attributes are used by React components, so style-src keeps 'unsafe-inline'.
-    Content-Security-Policy = "default-src 'self'; script-src 'self' https://checkout.razorpay.com https://*.razorpay.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://res.cloudinary.com https://*.razorpay.com; connect-src 'self' https://api.manushyam.com wss://api.manushyam.com https://*.razorpay.com https://challenges.cloudflare.com; frame-src https://api.razorpay.com https://checkout.razorpay.com https://*.razorpay.com https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' https://checkout.razorpay.com https://*.razorpay.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.razorpay.com; connect-src 'self' https://api.manushyam.com wss://api.manushyam.com https://*.razorpay.com https://challenges.cloudflare.com; frame-src https://api.razorpay.com https://checkout.razorpay.com https://*.razorpay.com https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+
+# Site images (public/images) keep their names when replaced: cache for a week, then revalidate.
+[[headers]]
+  for = "/images/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800, stale-while-revalidate=86400"
 
 # Hashed build files never change: cache them for a year.
 [[headers]]

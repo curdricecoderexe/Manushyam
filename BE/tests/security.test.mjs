@@ -26,7 +26,7 @@ beforeEach(async () => {
 });
 
 describe("production configuration", () => {
-  const prod = { ...testEnvVars, NODE_ENV: "production", SMTP_USER: "shop@gmail.com", SMTP_PASS: "abcd efgh ijkl mnop", TRUST_PROXY_HOPS: "1", CORS_ORIGINS: "https://manushyam.com", APP_URL: "https://manushyam.com", ADMIN_LOGIN_KEY: "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7" };
+  const prod = { ...testEnvVars, NODE_ENV: "production", MONGODB_URI: "mongodb://app:0123456789abcdef@127.0.0.1:27019/manushyam?authSource=manushyam", SMTP_USER: "shop@gmail.com", SMTP_PASS: "abcd efgh ijkl mnop", TRUST_PROXY_HOPS: "1", CORS_ORIGINS: "https://manushyam.com", APP_URL: "https://manushyam.com", ADMIN_LOGIN_KEY: "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7" };
 
   it("accepts a sound production setup", () => {
     expect(loadEnv(prod).isProd).toBe(true);

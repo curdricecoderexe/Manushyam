@@ -68,15 +68,15 @@ const posts = [
   },
   {
     slug: "3-shot-hair-ritual",
-    title: "3-Shot Hair Ritual: How ManushyaM Fits Into Your Weekly Routine",
+    title: "3-Shot Hair Ritual: How Manushyam Fits Into Your Weekly Routine",
     category: "lifestyle-wellness",
     publishAt: "2025-05-14T09:00:00+05:30",
     excerpt: "Simple. Effective. Ayurvedic. A weekly ritual that supports hair strength naturally.",
-    coverImage: { url: "/images/blog/blog-4.jpg", alt: "ManushyaM therapy kit with jute pouch" },
+    coverImage: { url: "/images/blog/blog-4.jpg", alt: "Manushyam therapy kit with jute pouch" },
     tags: ["ritual", "routine"],
     contentHtml: `<p>Our therapy is designed around three applications — a rhythm that is easy to keep up even in a busy week.</p>
 <h2>The ritual</h2>
-<ol><li><strong>Apply.</strong> Massage the hair oil gently into your scalp and roots.</li><li><strong>Nourish.</strong> Leave it on for 30–60 minutes while you read, cook or unwind.</li><li><strong>Rinse.</strong> Wash with the ManushyaM anti-hairfall shampoo.</li></ol>
+<ol><li><strong>Apply.</strong> Massage the hair oil gently into your scalp and roots.</li><li><strong>Nourish.</strong> Leave it on for 30–60 minutes while you read, cook or unwind.</li><li><strong>Rinse.</strong> Wash with the Manushyam anti-hairfall shampoo.</li></ol>
 <h2>A sample week</h2>
 <ul><li><strong>Monday evening</strong> — first application</li><li><strong>Thursday evening</strong> — second application</li><li><strong>Sunday morning</strong> — third application</li></ul>
 <p>Many customers tell us they notice less hair fall after the third application. Everyone’s hair is different, so keep going for a few weeks to see how your scalp responds.</p>

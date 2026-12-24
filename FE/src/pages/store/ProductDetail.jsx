@@ -36,7 +36,7 @@ function productJsonLd(product) {
     description: product.seo.description,
     image: product.images.map((i) => absoluteUrl(i.url)),
     sku: product.defaultSku,
-    brand: { "@type": "Brand", name: "ManushyaM" },
+    brand: { "@type": "Brand", name: "Manushyam" },
     offers: product.variants.map((v) => ({
       "@type": "Offer",
       sku: v.sku,
@@ -242,8 +242,8 @@ export default function ProductDetail() {
         <RecentlyViewed key={product.slug} currentSlug={product.slug} />
       </div>
 
-      {/* Phone: sticky buy bar. */}
-      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2.5 border-t border-sand-400 bg-cream-50 px-3 pb-5 pt-2.5 shadow-[0_-8px_24px_rgba(74,44,12,.08)] md:hidden">
+      {/* Phone: sticky buy bar, just above the tab bar. */}
+      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-2.5 border-t border-sand-400 bg-cream-50 px-3 py-2.5 shadow-[0_-8px_24px_rgba(74,44,12,.08)] md:hidden">
         <QuantityStepper value={qty} onChange={setQty} size="sm" />
         <button type="button" disabled={!canBuy} onClick={add} className={cn(buttonVariants({ variant: "brown" }), "min-h-[52px] flex-1 px-2")}>
           {added ? "Added ✓" : "Add to Cart"}

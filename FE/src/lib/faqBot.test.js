@@ -11,8 +11,8 @@ describe("FAQ assistant", () => {
   it.each([
     ["do you have COD", "Is Cash on Delivery available?"],
     ["how many days for delivery", "How long does delivery take?"],
-    ["is shipping free?", "Is shipping free?"],
-    ["shipping charges", "Is shipping free?"],
+    ["is shipping free?", "How much is shipping?"],
+    ["shipping charges", "How much is shipping?"],
     ["I want to cancel my order", "Can I cancel my order?"],
     ["when will i get my refund", "How long do refunds take?"],
     ["my bottle arrived broken", "What if my product arrives damaged?"],

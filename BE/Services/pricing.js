@@ -69,7 +69,7 @@ async function priceCart({ items, couponCode, userId }) {
     coupon = { code: result.code, applied: result.ok, discount, message: result.message, reason: result.ok ? null : result.reason };
   }
 
-  // Shipping is free on all orders (site policy). Delivery/COD fees are added at checkout (M5).
+  // Shipping depends on the delivery PIN code, so the cart has none; checkout adds it once the address is known.
   const shipping = 0;
   return {
     items: kept,

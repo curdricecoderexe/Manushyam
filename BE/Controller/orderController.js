@@ -111,7 +111,7 @@ async function sendInvoice(res, order) {
   const pdf = await buildInvoicePdf(order);
   res.set({
     "Content-Type": "application/pdf",
-    "Content-Disposition": `attachment; filename="ManushyaM-invoice-${order.orderNumber}.pdf"`,
+    "Content-Disposition": `attachment; filename="Manushyam-invoice-${order.orderNumber}.pdf"`,
     "Cache-Control": "private, no-store",
   });
   res.send(pdf);

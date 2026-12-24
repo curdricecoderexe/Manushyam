@@ -57,7 +57,7 @@ const imageWell = "flex items-center justify-center rounded-full border border-s
 export default function Ingredients() {
   return (
     <>
-      <Seo title="How it Works & Ingredients" description="How ManushyaM works: a natural DHT blocker from Ginseng, 3 powerful extracts and 4 nourishing oils for reduced hair fall." path="/ingredients" />
+      <Seo title="How it Works & Ingredients" description="How Manushyam works: a natural DHT blocker from Ginseng, 3 powerful extracts and 4 nourishing oils for reduced hair fall." path="/ingredients" />
 
       <div className="container-page flex flex-col gap-[72px] pb-24 pt-10">
         <section aria-labelledby="how-title" className="flex flex-wrap items-center gap-9 rounded-[22px] xl:flex-nowrap border border-[#C9A063]/45 bg-[#161210] p-7 text-ivory shadow-lg lg:p-12">
@@ -65,7 +65,7 @@ export default function Ingredients() {
             <h1 id="how-title" className="text-[clamp(30px,3vw,40px)] leading-[1.15] text-ivory">
               How
               <br />
-              ManushyaM™ Works
+              Manushyam™ Works
             </h1>
             <p className="text-[15px] text-[#E9DEC9]">For reduced hair fall in just 1 oil shot.</p>
             <a href="#dht" className={cn(buttonVariants({ variant: "gold", size: "md" }), "self-start text-[13px] tracking-[0.14em]")}>

@@ -1,5 +1,5 @@
 // Launch catalogue and storefront content, taken from the design deck/canvas copy.
-// Images are served by the storefront from FE/public/images until Cloudinary uploads replace them.
+// Images are served by the storefront from FE/public/images until uploads (served by the API at /uploads) replace them.
 // Policy wording is a starting point — have it reviewed before go-live.
 
 const ALL_FREE_FROM = ["ayurvedic", "paraben", "sulfate", "silicone", "cruelty", "all-hair-types"];
@@ -11,7 +11,7 @@ const INGREDIENTS = {
 const HOW_TO_USE = [
   "Apply — part your hair and massage the oil gently into the scalp and roots.",
   "Nourish — leave it on for 30–60 minutes, or overnight.",
-  "Rinse — wash with ManushyaM Anti-Hairfall Shampoo or a mild, natural cleanser. Use 2–3 times a week.",
+  "Rinse — wash with Manushyam Anti-Hairfall Shampoo or a mild, natural cleanser. Use 2–3 times a week.",
 ];
 const COMMON_FAQS = [
   { q: "When will I see results?", a: "Most customers notice reduced hair fall after the 3rd application. For best results, follow the ritual 2–3 times a week for at least 8 weeks." },
@@ -26,7 +26,7 @@ const products = [
     tagline: "Natural DHT blocker",
     summary: "Shampoo + Men Hair Oil · 100 ml each",
     description: [
-      "The Men Anti-Hairfall Therapy by ManushyaM includes Anti-Hairfall Shampoo (100 ml) and Men Hair Oil (100 ml), formulated with powerful Ayurvedic herbs and natural actives.",
+      "The Men Anti-Hairfall Therapy by Manushyam includes Anti-Hairfall Shampoo (100 ml) and Men Hair Oil (100 ml), formulated with powerful Ayurvedic herbs and natural actives.",
       "This potent combination helps reduce hair fall, strengthens roots, nourishes the scalp, and promotes healthy hair growth.",
       "Regular use leads to visibly stronger, thicker, and healthier hair.",
     ],
@@ -36,8 +36,8 @@ const products = [
     badges: ["Bestseller"],
     images: [
       img("pdp-men-therapy.jpg", "Men Anti-Hairfall Shampoo and Men Hair Oil with hibiscus on a stone"),
-      img("bestseller-pack.jpg", "ManushyaM Anti-Hairfall Shampoo, therapy kit box and two oil bottles"),
-      img("lineup-plinth.jpg", "ManushyaM shampoo, therapy box and oil bottles on a stone plinth"),
+      img("bestseller-pack.jpg", "Manushyam Anti-Hairfall Shampoo, therapy kit box and two oil bottles"),
+      img("lineup-plinth.jpg", "Manushyam shampoo, therapy box and oil bottles on a stone plinth"),
     ],
     variants: [{ sku: "MM-MEN-THERAPY", label: "Shampoo 100 ml + Men Hair Oil 100 ml", price: 49900, stock: 120, isDefault: true, weightGrams: 260 }],
     benefits: ["Strengthens hair roots", "Reduces hair fall & breakage", "Nourishes scalp & prevents dandruff", "Made with Ayurvedic actives", "Suitable for all hair types"],
@@ -55,7 +55,7 @@ const products = [
     tagline: "Scalp nourishment",
     summary: "Women Hair Oil · 100 ml",
     description: [
-      "The Women Anti-Hairfall Therapy by ManushyaM is a Women Hair Oil (100 ml) prepared with the KASHAYAM Ayurvedic process.",
+      "The Women Anti-Hairfall Therapy by Manushyam is a Women Hair Oil (100 ml) prepared with the KASHAYAM Ayurvedic process.",
       "It nourishes the scalp, strengthens roots and improves hair texture, helping reduce hair fall naturally.",
     ],
     audience: "women",
@@ -63,8 +63,8 @@ const products = [
     concerns: ["hair-fall", "thinning", "dandruff"],
     badges: [],
     images: [
-      img("pdp-women-therapy.jpg", "ManushyaM Women Hair Oil bottle with flowers"),
-      img("lineup-plinth.jpg", "ManushyaM shampoo, therapy box and oil bottles on a stone plinth"),
+      img("pdp-women-therapy.jpg", "Manushyam Women Hair Oil bottle with flowers"),
+      img("lineup-plinth.jpg", "Manushyam shampoo, therapy box and oil bottles on a stone plinth"),
     ],
     variants: [{ sku: "MM-WOMEN-THERAPY", label: "Women Hair Oil 100 ml", price: 59900, stock: 120, isDefault: true, weightGrams: 140 }],
     benefits: ["Nourishes the scalp", "Reduces hair fall", "Improves hair texture", "Made with Ayurvedic actives", "Suitable for all hair types"],
@@ -82,7 +82,7 @@ const products = [
     tagline: "Complete men’s routine",
     summary: "Shampoo + Oil + Jute pouch",
     description: [
-      "The complete men’s ritual: ManushyaM Anti-Hairfall Shampoo and Men Hair Oil, packed in a reusable jute pouch.",
+      "The complete men’s ritual: Manushyam Anti-Hairfall Shampoo and Men Hair Oil, packed in a reusable jute pouch.",
       "Cleanse, nourish and strengthen from the root with the KASHAYAM Ayurvedic process.",
     ],
     audience: "men",
@@ -91,7 +91,7 @@ const products = [
     badges: ["Combo"],
     images: [
       img("pdp-men-combo.jpg", "Men Anti-Hairfall Combo with shampoo, oil and jute pouch"),
-      img("bestseller-pack.jpg", "ManushyaM Anti-Hairfall Shampoo, therapy kit box and two oil bottles"),
+      img("bestseller-pack.jpg", "Manushyam Anti-Hairfall Shampoo, therapy kit box and two oil bottles"),
     ],
     variants: [{ sku: "MM-MEN-COMBO", label: "Shampoo + Men Hair Oil + Jute pouch", price: 79900, stock: 80, isDefault: true, weightGrams: 420 }],
     benefits: ["Complete cleanse-and-nourish routine", "Natural DHT blocker with Ginseng", "Strengthens roots", "Reusable jute pouch", "Suitable for all hair types"],
@@ -118,7 +118,7 @@ const products = [
     badges: ["Combo"],
     images: [
       img("pdp-women-combo.jpg", "Women Anti-Hairfall Combo with oils and jute pouch"),
-      img("lineup-plinth.jpg", "ManushyaM shampoo, therapy box and oil bottles on a stone plinth"),
+      img("lineup-plinth.jpg", "Manushyam shampoo, therapy box and oil bottles on a stone plinth"),
     ],
     variants: [{ sku: "MM-WOMEN-COMBO", label: "Therapy kit + Oils + Jute pouch", price: 89900, stock: 80, isDefault: true, weightGrams: 460 }],
     benefits: ["Complete scalp-care routine", "Reduces hair fall", "Improves hair texture", "Reusable jute pouch", "Suitable for all hair types"],
@@ -170,7 +170,7 @@ const faqs = [
   ["product", "What is the KASHAYAM process?", "A 5000-year-old Ayurvedic decoction method where herbs are slow-simmered in oils so their actives are carried deep into the scalp."],
   ["product", "What is the difference between Men and Women therapies?", "The Men range adds Ginseng as a natural DHT blocker; the Women range focuses on scalp nourishment and texture."],
   ["orders", "How long does delivery take?", "Orders ship within 24 hours via Shiprocket. Metro cities usually receive them in 2–4 days, other locations in 4–7 days."],
-  ["orders", "Is shipping free?", "Yes, shipping is free on all orders."],
+  ["orders", "How much is shipping?", "Shipping charges depend on your delivery location (PIN code). The exact amount is shown at checkout before you pay."],
   ["orders", "How do I track my order?", "Use Track Order in the footer or open My Account › Orders. You will also get tracking links by email."],
   ["payments", "Is Cash on Delivery available?", "Yes, on serviceable PIN codes. We confirm COD orders with a one-time code to prevent fake orders."],
   ["payments", "Which payment methods do you accept?", "UPI, cards, net banking and wallets through Razorpay, plus Cash on Delivery."],
@@ -182,7 +182,7 @@ const faqs = [
   ["account", "How do I delete my account?", "Go to My Account › Privacy and choose Delete account. Order records required for GST are anonymised."],
   // More questions, for the chat assistant and the FAQ page. Every answer restates the policies, product
   // data or site behaviour — nothing about pregnancy, children or side effects until the team supplies it.
-  ["product", "How do I use the hair oil?", "Part your hair and massage the oil gently into the scalp and roots. Leave it on for 30–60 minutes, or overnight. Then wash with ManushyaM Anti-Hairfall Shampoo or a mild, natural cleanser."],
+  ["product", "How do I use the hair oil?", "Part your hair and massage the oil gently into the scalp and roots. Leave it on for 30–60 minutes, or overnight. Then wash with Manushyam Anti-Hairfall Shampoo or a mild, natural cleanser."],
   ["product", "How often should I use it?", "2–3 times a week. For best results, keep it up for at least 8 weeks."],
   ["product", "Can I leave the oil on overnight?", "Yes. Leave it on for 30–60 minutes or overnight, then rinse it out."],
   ["product", "What are the ingredients?", "Herbs such as Korean Ginseng, Indian Bhringaraj and Curcumin, with Jojoba, Tea Tree, Peppermint and Sesame Seed oils. They are supported by Onion Seed, Bakuchiol, Biotin, Vitamin D, Pumpkin Seed Extract, Folic Acid and Pygeum Extract. See the Ingredients page for more."],
@@ -225,7 +225,7 @@ const pages = [
     sections: [
       { heading: "Dispatch", body: "Orders are packed and handed to our Shiprocket courier partners within 24 hours on working days." },
       { heading: "Delivery timelines", body: "Metro cities: 2–4 working days. Rest of India: 4–7 working days. Remote PIN codes may take longer." },
-      { heading: "Shipping charges", body: "Shipping is free on all orders. Any Cash on Delivery handling fee is shown at checkout before you place your order." },
+      { heading: "Shipping charges", body: "Shipping charges depend on your delivery location (PIN code) and the delivery speed you choose. The exact shipping charge, and any Cash on Delivery fee, is shown at checkout before you place your order." },
       { heading: "Tracking", body: "You will receive a tracking link by email and can follow every step in My Account › Orders." },
     ],
   },
@@ -249,9 +249,9 @@ const pages = [
   {
     slug: "privacy",
     title: "Privacy Policy",
-    summary: "How ManushyaM collects, uses and protects your personal data under India’s Digital Personal Data Protection Act, 2023.",
+    summary: "How Manushyam collects, uses and protects your personal data under India’s Digital Personal Data Protection Act, 2023.",
     sections: [
-      { heading: "Who we are", body: "ManushyaM Wellness Pvt. Ltd. (“ManushyaM”, “we”) runs manushyam.com and is the Data Fiduciary for the personal data described here. Questions or requests: care@manushyam.com." },
+      { heading: "Who we are", body: "Manushyam Wellness Pvt. Ltd. (“Manushyam”, “we”) runs manushyam.com and is the Data Fiduciary for the personal data described here. Questions or requests: care@manushyam.com." },
       { heading: "What we collect", body: "Account details (name, email, mobile number, password stored only as a secure hash); delivery addresses; orders, invoices and payment status; reviews, support chats and messages you send us; newsletter preference. If you allow analytics cookies, we also record pages viewed, clicks, approximate device type, browser, traffic source and page-speed measurements, linked to a random browser ID — not to your name or account." },
       { heading: "Why we use it", body: "To create and secure your account, deliver and support your orders, issue GST invoices, answer your messages, send emails you asked for, prevent fraud, and — only with your consent — understand how the site is used so we can improve it. We never sell your data." },
       { heading: "Who we share it with", body: "Only what each partner needs: Razorpay (payments — we never see your full card or UPI details), Shiprocket and its courier partners or India Post (delivery name, phone and address), our email provider (transactional emails) and our cloud hosting providers in India. Authorities only where the law requires it." },
@@ -275,7 +275,7 @@ const pages = [
 ].map((p, i) => ({ ...p, kind: "policy", sortOrder: i }));
 
 const settings = {
-  announcements: ["Free Shipping on all orders", "COD Available", "Razorpay Secure Payments", "Shiprocket Shipping"],
+  announcements: ["Delivery across India", "COD Available", "Razorpay Secure Payments", "Shiprocket Shipping"],
   heroSubline: "Fix falling hairs after 3rd application",
   rating: { value: 4.8, source: "on Amazon & Flipkart" },
   trustedBy: "Trusted by 10,000+ customers across India",

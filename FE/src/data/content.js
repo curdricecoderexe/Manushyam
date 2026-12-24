@@ -64,7 +64,7 @@ export const PROMISES = ["Ethically sourced ingredients", "Sustainable & eco-fri
 export const HOW_IT_WORKS_STEPS = [
   { n: 1, title: "Healthy Hair", sub: "Strong hair with optimal nutrition at the root.", ring: "#C9944A", dot: "#E9B860" },
   { n: 2, title: "Weak Hair Shaft", sub: "Nutrients deplete over time, leading to weak, brittle hair.", ring: "#8E5A1C", dot: "#7A5A30" },
-  { n: 3, title: "Replenished with ManushyaM™", sub: "Bio-actives nourish deeply and help reduce hair fall.", ring: "#C9944A", dot: "#8BC34A" },
+  { n: 3, title: "Replenished with Manushyam™", sub: "Bio-actives nourish deeply and help reduce hair fall.", ring: "#C9944A", dot: "#8BC34A" },
 ];
 
 export const HOW_IT_WORKS_BENEFITS = [

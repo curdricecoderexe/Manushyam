@@ -54,6 +54,7 @@
   --c-panel-muted: 251 248 243;
   --c-panel-sunken: 241 233 221;
   --c-chart: 168 114 42;
+  --c-chart-2: 31 138 112;
   color-scheme: light;
 }
 
@@ -99,6 +100,7 @@ html.admin-ui {
   --c-panel-muted: 250 247 243;
   --c-panel-sunken: 239 232 222;
   --c-chart: 139 74 31;
+  --c-chart-2: 31 138 112;
   --c-heading: 74 38 16;
   --c-house: 36 23 14;
   --c-house-2: 58 36 22;
@@ -144,6 +146,7 @@ html.admin-ui.admin-dark {
   --c-panel-muted: 29 23 18;
   --c-panel-sunken: 38 30 23;
   --c-chart: 208 138 85;
+  --c-chart-2: 63 179 148;
   --c-heading: 235 195 156;
   --c-house: 26 17 11;
   --c-house-2: 42 28 18;

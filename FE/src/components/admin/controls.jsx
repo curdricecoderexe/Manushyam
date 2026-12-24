@@ -95,7 +95,7 @@ export function Checkbox({ label, checked, onChange, className }) {
   );
 }
 
-// Image picker: paste an https URL or upload a file (Cloudinary via the API).
+// Image picker: paste an https URL or upload a file (saved on the API server, served at /uploads).
 export function ImageInput({ label, value, onChange, folder = "content", hint }) {
   const id = useId();
   const fileRef = useRef(null);
@@ -112,7 +112,7 @@ export function ImageInput({ label, value, onChange, folder = "content", hint })
       const { image } = await api("/api/admin/uploads", { method: "POST", body: fd });
       onChange({ ...value, url: image.url });
     } catch (err) {
-      setError(err.code === "UPLOADS_UNAVAILABLE" ? "Image uploads aren’t configured yet — paste an image URL instead." : err.message);
+      setError(err.message);
     } finally {
       setBusy(false);
       if (fileRef.current) fileRef.current.value = "";

@@ -251,7 +251,10 @@ async function getSiteSettings(req, res) {
 
 async function updateSiteSettings(req, res) {
   const before = await getSettings();
-  await Settings.findByIdAndUpdate("site", { $set: req.body }, { upsert: true, runValidators: true, setDefaultsOnInsert: true });
+  // Social links are set one by one, so saving some of them keeps the rest.
+  const { social, ...rest } = req.body;
+  const update = { ...rest, ...Object.fromEntries(Object.entries(social ?? {}).map(([k, v]) => [`social.${k}`, v])) };
+  await Settings.findByIdAndUpdate("site", { $set: update }, { upsert: true, runValidators: true, setDefaultsOnInsert: true });
   const after = await getSettings();
   audit(req, { action: "settings.update", resourceId: "site", before, after });
   res.json({ settings: after });

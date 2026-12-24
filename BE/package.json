@@ -16,6 +16,7 @@
     "test:watch": "vitest",
     "lint": "eslint .",
     "migrate": "node Scripts/migrate.js",
+    "update-copy": "node Scripts/updateCopy.js",
     "seed": "node Scripts/seed.js",
     "faqs:add": "node Scripts/addFaqs.js",
     "catalog:export": "node Scripts/exportCatalog.js",

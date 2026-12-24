@@ -18,23 +18,12 @@ afterEach(() => {
   delete window.prerenderReady;
 });
 
-const CLD = "https://res.cloudinary.com/manushyam/image/upload/v1700000000/products/oil.jpg";
-
 describe("responsive images", () => {
-  it("adds automatic format, quality and widths to Cloudinary uploads", () => {
-    expect(imageUrl(CLD, 640)).toBe("https://res.cloudinary.com/manushyam/image/upload/f_auto,q_auto,w_640,c_limit/v1700000000/products/oil.jpg");
-    expect(imageUrl(CLD)).toBe("https://res.cloudinary.com/manushyam/image/upload/f_auto,q_auto/v1700000000/products/oil.jpg");
-    const props = responsiveImage(CLD, "card", "50vw");
-    expect(props.srcSet.split(", ")).toHaveLength(4);
-    expect(props.srcSet).toContain("w_320,c_limit/v1700000000/products/oil.jpg 320w");
-    expect(props).toMatchObject({ sizes: "50vw", decoding: "async" });
-    expect(props.src).toContain("w_800");
-  });
-
   it("leaves bundled and other images untouched", () => {
     expect(responsiveImage("/images/content/hero-man.jpg", "hero")).toEqual({ src: "/images/content/hero-man.jpg", decoding: "async" });
     expect(imageUrl("https://example.com/a.jpg", 400)).toBe("https://example.com/a.jpg");
     expect(responsiveImage(undefined)).toEqual({ src: undefined, decoding: "async" });
+    expect(responsiveImage("/uploads/products/a1-b2.webp", "card")).toEqual({ src: "/uploads/products/a1-b2.webp", decoding: "async" });
   });
 });
 
@@ -49,8 +38,8 @@ describe("Seo", () => {
   }
 
   it("writes canonical, Open Graph and Twitter tags with a default share image", async () => {
-    renderSeo({ title: "About ManushyaM", description: "Our story", path: "/about" });
-    await waitFor(() => expect(document.title).toBe("About ManushyaM | ManushyaM"));
+    renderSeo({ title: "About Manushyam", description: "Our story", path: "/about" });
+    await waitFor(() => expect(document.title).toBe("About Manushyam | Manushyam"));
     expect(head('link[rel="canonical"]').href).toBe("https://manushyam.com/about");
     expect(head('meta[property="og:type"]').content).toBe("website");
     expect(head('meta[property="og:locale"]').content).toBe("en_IN");
@@ -70,7 +59,7 @@ describe("Seo", () => {
     renderRoute("/");
     await waitFor(() => expect(document.querySelectorAll('script[type="application/ld+json"]').length).toBeGreaterThan(1));
     const data = [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => JSON.parse(s.textContent));
-    expect(data.find((d) => d["@type"] === "Organization")).toMatchObject({ name: "ManushyaM", contactPoint: [expect.objectContaining({ email: "care@manushyam.com" })] });
+    expect(data.find((d) => d["@type"] === "Organization")).toMatchObject({ name: "Manushyam", contactPoint: [expect.objectContaining({ email: "care@manushyam.com" })] });
     expect(data.find((d) => d["@type"] === "WebSite").potentialAction.target.urlTemplate).toBe("https://manushyam.com/search?q={search_term_string}");
   });
 });
@@ -85,7 +74,7 @@ describe("crawlers", () => {
   it("shoppers see the intro on their first visit (control)", async () => {
     installFakeApi(catalogApi());
     renderRoute("/about", { introSeen: false });
-    expect(await screen.findByLabelText("Loading ManushyaM")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Loading Manushyam")).toBeInTheDocument();
   });
 
   it("see the page without the intro animation or cookie banner", async () => {
@@ -93,7 +82,7 @@ describe("crawlers", () => {
     installFakeApi(catalogApi());
     renderRoute("/about", { introSeen: false });
     expect(await screen.findByRole("heading", { level: 1 })).toBeInTheDocument();
-    expect(screen.queryByLabelText("Loading ManushyaM")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Loading Manushyam")).not.toBeInTheDocument();
     expect(document.body.style.overflow).toBe("");
     await new Promise((r) => setTimeout(r, 1000));
     expect(screen.queryByRole("region", { name: "Your privacy, your choice" })).not.toBeInTheDocument();

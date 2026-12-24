@@ -1,23 +1,45 @@
-# Server-only services for the ManushyaM deployment on this VPS.
+# Server-only services for the Manushyam deployment on this VPS.
 # Start with: docker compose -p manushyam -f deploy/docker-compose.server.yml up -d
 # Runs on 127.0.0.1:27019 so it can't clash with the shared mongod (27017) or other containers (27018).
+#
+# MongoDB requires a username and password. Before the first start:
+#   cp deploy/mongo.env.example deploy/mongo.env   (fill in strong passwords; the file stays on the server)
+#   chmod 600 deploy/mongo.env
+# An existing database without users: run deploy/mongo-create-users.sh BEFORE recreating the container
+# with this file (see deploy/README.md).
 services:
   mongo:
     image: mongo:7
     container_name: manushyam-mongo
     restart: unless-stopped
-    # mongod listens on 27019 inside the container too, so the replica-set member address
-    # (localhost:27019) is valid from both the container and the host.
-    command: ["--replSet", "rs0", "--bind_ip_all", "--port", "27019"]
+    env_file: ./mongo.env
+    # A replica set with authentication needs a shared key file. It is created once in its own volume
+    # (mongod refuses a key file that others can read) and then reused.
+    entrypoint:
+      - bash
+      - -c
+      - |
+        set -e
+        key=/data/keyfile/mongo.key
+        if [ ! -s "$$key" ]; then head -c 756 /dev/urandom | base64 -w 0 > "$$key"; fi
+        chown 999:999 "$$key" && chmod 400 "$$key"
+        exec docker-entrypoint.sh mongod --replSet rs0 --bind_ip_all --port 27019 --auth --keyFile "$$key"
     ports:
       - "127.0.0.1:27019:27019"
     volumes:
       - manushyam-mongo-data:/data/db
+      - manushyam-mongo-key:/data/keyfile
+    # Starts the replica set on first boot (signed in as the root user).
     healthcheck:
-      test: ["CMD", "mongosh", "--port", "27019", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'localhost:27019'}]}).ok }"]
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --port 27019 --quiet -u "$$MONGO_INITDB_ROOT_USERNAME" -p "$$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin
+          --eval "try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'localhost:27019'}]}).ok }"
       interval: 5s
       timeout: 10s
       retries: 20
 
 volumes:
   manushyam-mongo-data:
+  manushyam-mongo-key:
