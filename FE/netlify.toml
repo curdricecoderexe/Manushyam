@@ -1,5 +1,7 @@
 # Netlify site for the storefront (set the site's base directory to FE).
-# Replace api.manushyam.com below if the API lives elsewhere; VITE_API_URL must match it.
+# The API lives on the same domain as the storefront (manushyam.in), fronted by nginx on the VPS.
+# If the API is ever moved to a separate host, change every manushyam.in below and set VITE_API_URL
+# to match it.
 
 [build]
   command = "npm run build"
@@ -12,7 +14,7 @@
 # a redeploy. Served from the storefront's own domain, as search engines expect.
 [[redirects]]
   from = "/sitemap.xml"
-  to = "https://api.manushyam.com/api/seo/sitemap.xml"
+  to = "https://manushyam.in/api/seo/sitemap.xml"
   status = 200
   force = true
 
@@ -20,7 +22,7 @@
 # storefront's own domain (same as the bundled /images files).
 [[redirects]]
   from = "/uploads/*"
-  to = "https://api.manushyam.com/uploads/:splat"
+  to = "https://manushyam.in/uploads/:splat"
   status = 200
   force = true
 
@@ -42,7 +44,7 @@
     Cross-Origin-Opener-Policy = "same-origin-allow-popups"
     # No inline scripts anywhere (the build has none; JSON-LD blocks are data, not script).
     # Inline style attributes are used by React components, so style-src keeps 'unsafe-inline'.
-    Content-Security-Policy = "default-src 'self'; script-src 'self' https://checkout.razorpay.com https://*.razorpay.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.razorpay.com; connect-src 'self' https://api.manushyam.com wss://api.manushyam.com https://*.razorpay.com https://challenges.cloudflare.com; frame-src https://api.razorpay.com https://checkout.razorpay.com https://*.razorpay.com https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' https://checkout.razorpay.com https://*.razorpay.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.razorpay.com; connect-src 'self' https://manushyam.in wss://manushyam.in https://*.razorpay.com https://challenges.cloudflare.com; frame-src https://api.razorpay.com https://checkout.razorpay.com https://*.razorpay.com https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
 
 # Site images (public/images) keep their names when replaced: cache for a week, then revalidate.
 [[headers]]
