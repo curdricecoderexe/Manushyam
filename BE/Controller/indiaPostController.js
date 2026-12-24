@@ -8,7 +8,7 @@ const { AppError } = require("../Utils/AppError");
 
 // India Post actions from the admin order panel (booking while packing goes through POST /orders/:id/status).
 
-const BEFORE_HANDOVER = ["paid", "cod_confirmed", "processing", "packed"];
+const BEFORE_HANDOVER = ["paid", "processing", "packed"];
 // Cleared on cancel so a later booking (with any courier) starts clean; the number stays in the log.
 const BOOKING_FIELDS = ["partner", "service", "awb", "courier", "trackingUrl", "bookedAt", "manifestedAt", "error", "warning", "alert", "lastStatus"];
 const conflict = (code, message) => new AppError(409, code, message);

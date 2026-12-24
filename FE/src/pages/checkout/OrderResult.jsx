@@ -92,7 +92,7 @@ export function OrderPlaced() {
               </div>
               <div>
                 <dt className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Payment</dt>
-                <dd className="mt-1 text-cocoa-900">{order.paymentMethod === "cod" ? "Cash on Delivery" : "Paid online"}</dd>
+                <dd className="mt-1 text-cocoa-900">Paid online</dd>
               </div>
               <div>
                 <dt className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Total</dt>
@@ -128,7 +128,7 @@ export function PaymentFailed() {
         </span>
         <h1 className="text-[clamp(28px,3.2vw,38px)]">Payment not completed</h1>
         <p role="status">
-          {state?.reason ? `${state.reason} ` : ""}No money was taken for order {orderNumber}. Your items are still in your cart, so you can try again or choose Cash on Delivery.
+          {state?.reason ? `${state.reason} ` : ""}No money was taken for order {orderNumber}. Your items are still in your cart, so you can try again.
         </p>
         <p className="text-sm text-ink-500">If money was deducted, it will be confirmed or refunded automatically within 5–7 working days — or confirm it now:</p>
         <PaymentClaim

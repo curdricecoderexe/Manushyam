@@ -22,11 +22,11 @@ async function dashboard(req, res) {
   const now = new Date();
   const days = Array.from({ length: DAYS }, (_, i) => istDay(new Date(now.getTime() - (DAYS - 1 - i) * 86400000)));
   const since = new Date(`${days[0]}T00:00:00+05:30`);
-  // Confirmed orders are the ones that received a GST invoice number (paid or COD-confirmed).
+  // Confirmed orders are the ones that received a GST invoice number (paid).
   const confirmed = { invoiceNumber: { $exists: true }, createdAt: { $gte: since } };
 
   const [statusCounts, byDay, products, attention, chats] = await Promise.all([
-    Order.aggregate([{ $match: { status: { $in: ["paid", "cod_confirmed", "processing", "packed", "shipped", "out_for_delivery"] } } }, { $group: { _id: "$status", n: { $sum: 1 } } }]),
+    Order.aggregate([{ $match: { status: { $in: ["paid", "processing", "packed", "shipped", "out_for_delivery"] } } }, { $group: { _id: "$status", n: { $sum: 1 } } }]),
     Order.aggregate([
       { $match: confirmed },
       {
@@ -67,7 +67,7 @@ async function dashboard(req, res) {
   res.set("Cache-Control", "no-store");
   res.json({
     fulfilment: {
-      toProcess: (count.paid ?? 0) + (count.cod_confirmed ?? 0),
+      toProcess: count.paid ?? 0,
       processing: count.processing ?? 0,
       packed: count.packed ?? 0,
       inTransit: (count.shipped ?? 0) + (count.out_for_delivery ?? 0),

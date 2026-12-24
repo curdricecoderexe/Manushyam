@@ -56,7 +56,7 @@ function buildInvoicePdf(order) {
     .text(`Invoice no: ${order.invoiceNumber}`, 350, 72, { width: 197, align: "right" })
     .text(`Invoice date: ${new Date(order.invoiceDate ?? order.createdAt).toLocaleDateString("en-IN")}`, { width: 197, align: "right" })
     .text(`Order: ${order.orderNumber}`, { width: 197, align: "right" })
-    .text(`Payment: ${order.paymentMethod === "cod" ? "Cash on Delivery" : "Prepaid (Razorpay)"}`, { width: 197, align: "right" });
+    .text("Payment: Prepaid (Razorpay)", { width: 197, align: "right" });
 
   const a = order.address;
   doc.moveDown(2).fillColor(brown).font("Helvetica-Bold").fontSize(10).text("Bill / Ship to", 48, 150);
@@ -96,7 +96,6 @@ function buildInvoicePdf(order) {
   row("Subtotal", inr(amt.subtotal));
   if (amt.discount) row(`Discount${order.coupon?.code ? ` (${order.coupon.code})` : ""}`, `- ${inr(amt.discount)}`);
   row("Shipping", amt.shipping ? inr(amt.shipping) : "Free");
-  if (amt.codFee) row("COD fee", inr(amt.codFee));
   row("Total (incl. GST)", inr(amt.total), true);
 
   const tax = taxSummary(order, env);

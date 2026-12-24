@@ -23,7 +23,7 @@ async function shiprocketWallet(req, res) {
 }
 
 const GROUPS = {
-  awaiting_pickup: { status: { $in: ["paid", "cod_confirmed", "processing", "packed"] } },
+  awaiting_pickup: { status: { $in: ["paid", "processing", "packed"] } },
   in_transit: { status: { $in: ["shipped", "out_for_delivery"] } },
   delivered: { status: "delivered" },
   rto: { status: "rto" },

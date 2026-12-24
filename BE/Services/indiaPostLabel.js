@@ -35,8 +35,7 @@ function buildIndiaPostLabel(order) {
   block(`PIN ${a.pincode}`, 217, 20, { size: 16, bold: true });
   block(`Phone: ${a.phone}`, 237, 14);
   rule(255);
-  const cod = order.paymentMethod === "cod";
-  block(cod ? `COD · COLLECT Rs. ${(order.amounts.total / 100).toLocaleString("en-IN", { minimumFractionDigits: 2 })}` : "PREPAID · DO NOT COLLECT CASH", 262, 18, { size: cod ? 14 : 12, bold: true, align: "center" });
+  block("PREPAID · DO NOT COLLECT CASH", 262, 18, { size: 12, bold: true, align: "center" });
   rule(284);
   block(`Order ${order.orderNumber}   ·   ${((s.weightGrams ?? 0) / 1000).toFixed(3)} kg${s.box ? `   ·   ${s.box.lengthCm} x ${s.box.breadthCm} x ${s.box.heightCm} cm` : ""}`, 291, 12, { size: 8.5 });
   if (env.INDIAPOST_CONTRACT_NO) block(`Contract ${env.INDIAPOST_CONTRACT_NO}${env.INDIAPOST_CUSTOMER_ID ? ` · Customer ${env.INDIAPOST_CUSTOMER_ID}` : ""}`, 304, 12, { size: 8.5 });

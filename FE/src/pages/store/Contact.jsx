@@ -244,7 +244,7 @@ export default function Contact() {
           {[
             ["Shiprocket", "Reliable & Fast Shipping", ICONS.truck],
             ["Razorpay", "Secure Payments", ICONS.lock],
-            ["COD Available", "Cash on Delivery", ICONS.cash],
+            ["UPI & Cards", "All Major Payment Methods", ICONS.cash],
             ["GST Invoice", "Invoice Available", ICONS.invoice],
           ].map(([title, sub, icon], i) => (
             <li key={title} className={cn("flex items-center justify-center gap-3 px-3", i < 3 && "md:border-r md:border-sand-400")}>

@@ -7,7 +7,7 @@ import { safeHref } from "../../lib/url";
 export function OrderTimeline({ order }) {
   const reached = reachedStep(order);
   const closed = isClosed(order.status);
-  const awaiting = ["payment_pending", "cod_pending_confirmation"].includes(order.status);
+  const awaiting = order.status === "payment_pending";
 
   return (
     <ol aria-label="Order progress" className="flex flex-col">

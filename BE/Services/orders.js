@@ -16,9 +16,6 @@ const { shiprocketConfigured, createShipment, cancelShipment, mapShipmentStatus,
 const indiaPost = require("./indiaPost");
 const { packagingFor } = require("./packaging");
 const { nextInvoiceNumber } = require("./invoice");
-const otp = require("./otp");
-const { sendOtpEmail } = require("./mailer");
-const { enqueue } = require("./mailQueue");
 // Email + in-app notification for each order change.
 const emails = require("./orderEvents");
 const { getEnv } = require("../Config/runtime");
@@ -26,11 +23,9 @@ const { AppError } = require("../Utils/AppError");
 const { logger } = require("../Utils/logger");
 const { withTransaction } = require("../Utils/transaction");
 
-// Stock is held this long for an unpaid online order, and for a COD order awaiting its OTP.
+// Stock is held this long for an unpaid online order.
 const PREPAID_HOLD_MS = 10 * 60 * 1000;
-const COD_HOLD_MS = 20 * 60 * 1000;
 const IDEMPOTENCY_TTL_MS = 24 * 3600 * 1000;
-const AWAITING = ["payment_pending", "cod_pending_confirmation"];
 // If Razorpay can't be reached when an unpaid order's hold runs out, it is kept this much longer
 // (re-checked on every cron run) before being cancelled anyway; a late payment still revives it.
 const RECONCILE_GRACE_MS = 30 * 60 * 1000;
@@ -46,14 +41,9 @@ function newOrderNumber(now = new Date()) {
   return `MM${ymd}-${tail}`;
 }
 
-function maskEmail(email) {
-  const [name, domain] = String(email).split("@");
-  return `${name.slice(0, 2)}${"•".repeat(Math.max(1, name.length - 2))}@${domain}`;
-}
-
 // --- Checkout quote (shared by the review step and order placement) ---------------------------
 
-async function prepareCheckout({ userId, addressId, pincode, deliveryMethod = "standard", paymentMethod }) {
+async function prepareCheckout({ userId, addressId, pincode, deliveryMethod = "standard" }) {
   const cart = await Cart.findOne({ user: userId });
   if (!cart?.items.length) throw new AppError(400, "CART_EMPTY", "Your cart is empty.");
   const priced = await priceCart({ items: cart.items, couponCode: cart.couponCode, userId });
@@ -70,25 +60,15 @@ async function prepareCheckout({ userId, addressId, pincode, deliveryMethod = "s
   const method = delivery?.methods.find((m) => m.id === deliveryMethod) ?? delivery?.methods[0] ?? null;
   const shipping = method?.fee ?? 0;
 
-  const codFee = delivery?.cod.fee ?? 0;
-  let codReason = null;
-  if (!delivery) codReason = "Add a delivery address to see payment options.";
-  else if (!delivery.serviceable) codReason = delivery.message;
-  else if (!delivery.codAvailable) codReason = "Cash on Delivery isn’t available for this PIN code.";
-  else if (method?.codAvailable === false) codReason = "Cash on Delivery isn’t available with instant delivery. Choose another delivery option or pay online.";
-  else if (payable + shipping + codFee > delivery.cod.maxOrder) codReason = `Cash on Delivery is available on orders up to ${rupees(delivery.cod.maxOrder)}.`;
-
-  const appliedCodFee = paymentMethod === "cod" ? codFee : 0;
   return {
     cart,
     priced,
     address,
     delivery,
     method,
-    selection: { deliveryMethod: method?.id ?? null, shipping, codFee: appliedCodFee, total: payable + shipping + appliedCodFee },
+    selection: { deliveryMethod: method?.id ?? null, shipping, total: payable + shipping },
     payment: {
       razorpay: { available: razorpayConfigured() },
-      cod: { available: !codReason, fee: codFee, reason: codReason },
     },
   };
 }
@@ -122,8 +102,6 @@ async function checkoutResponse(order, { replayed = false } = {}) {
       timeout: order.reservedUntil ? Math.max(60, Math.floor((new Date(order.reservedUntil).getTime() - Date.now()) / 1000)) : undefined,
       expiresAt: order.reservedUntil ?? null,
     });
-  } else if (order.status === "cod_pending_confirmation") {
-    Object.assign(next, { type: "cod_otp", challengeId: order.cod?.challengeId ?? null, sentTo: maskEmail(order.email) });
   }
   return { order: order.toCustomer(), next, replayed };
 }
@@ -145,8 +123,8 @@ async function placeOrder({ userId, body, idempotencyKey }) {
   const prior = await IdempotencyKey.findOne({ user: userId, key: idempotencyKey });
   if (prior) return replay(prior, requestHash);
 
-  const { addressId, deliveryMethod, paymentMethod, expectedTotal } = body;
-  const ctx = await prepareCheckout({ userId, addressId, deliveryMethod, paymentMethod });
+  const { addressId, deliveryMethod, expectedTotal } = body;
+  const ctx = await prepareCheckout({ userId, addressId, deliveryMethod });
   const { priced, delivery, method, cart } = ctx;
 
   if (!priced.canCheckout || priced.issues.length) {
@@ -156,8 +134,7 @@ async function placeOrder({ userId, body, idempotencyKey }) {
   if (!delivery.serviceable) throw new AppError(409, "NOT_SERVICEABLE", delivery.message);
   if (delivery.belowMinOrder) throw new AppError(409, "BELOW_MIN_ORDER", delivery.message);
   if (method?.id !== deliveryMethod) throw new AppError(409, "DELIVERY_UNAVAILABLE", "That delivery option isn’t available for this address.");
-  if (paymentMethod === "cod" && !ctx.payment.cod.available) throw new AppError(409, "COD_UNAVAILABLE", ctx.payment.cod.reason);
-  if (paymentMethod === "razorpay" && !ctx.payment.razorpay.available) throw new AppError(503, "PAYMENTS_UNAVAILABLE", "Online payments aren’t available right now. Please choose Cash on Delivery.");
+  if (!ctx.payment.razorpay.available) throw new AppError(503, "PAYMENTS_UNAVAILABLE", "Online payments aren’t available right now. Please try again later.");
   if (expectedTotal !== ctx.selection.total) {
     throw new AppError(409, "PRICE_CHANGED", `Your total changed to ${rupees(ctx.selection.total)}. Please review your order.`, [{ path: "total", message: String(ctx.selection.total) }]);
   }
@@ -175,12 +152,12 @@ async function placeOrder({ userId, body, idempotencyKey }) {
     items: priced.lines.map((l) => ({ product: l.productId, slug: l.slug, sku: l.sku, name: l.name, variantLabel: l.variantLabel, image: l.image ?? undefined, price: l.price, mrp: l.mrp ?? undefined, qty: l.qty, lineTotal: l.lineTotal, weightGrams: l.weightGrams ?? undefined, hsn: l.hsn ?? undefined })),
     address: { fullName: a.fullName, phone: a.phone, line1: a.line1, line2: a.line2, landmark: a.landmark, city: a.city, state: a.state, pincode: a.pincode },
     delivery: { method: method.id, etaMinDays: method.etaMinDays, etaMaxDays: method.etaMaxDays, courier: delivery.courier ?? undefined, promisedBy: method.promisedBy ?? undefined },
-    amounts: { subtotal: priced.subtotal, discount: priced.discount, shipping: ctx.selection.shipping, codFee: ctx.selection.codFee, total: ctx.selection.total },
-    paymentMethod,
-    status: paymentMethod === "cod" ? "cod_pending_confirmation" : "payment_pending",
-    history: [{ status: paymentMethod === "cod" ? "cod_pending_confirmation" : "payment_pending", at: now, source: "customer", by: userId }],
+    amounts: { subtotal: priced.subtotal, discount: priced.discount, shipping: ctx.selection.shipping, total: ctx.selection.total },
+    paymentMethod: "razorpay",
+    status: "payment_pending",
+    history: [{ status: "payment_pending", at: now, source: "customer", by: userId }],
     holdsStock: true,
-    reservedUntil: new Date(now.getTime() + (paymentMethod === "cod" ? COD_HOLD_MS : PREPAID_HOLD_MS)),
+    reservedUntil: new Date(now.getTime() + PREPAID_HOLD_MS),
   };
 
   try {
@@ -206,66 +183,18 @@ async function placeOrder({ userId, body, idempotencyKey }) {
   }
 
   const order = await Order.findById(orderId);
-  if (paymentMethod === "razorpay") {
-    try {
-      const rz = await createRazorpayOrder({ amount: order.amounts.total, receipt: order.orderNumber, notes: { orderId: String(order._id), orderNumber: order.orderNumber } });
-      order.payment.razorpayOrderId = rz.id;
-      await order.save();
-    } catch (err) {
-      await cancelOrder(order, { source: "system", reason: "Payment could not be started" });
-      throw err;
-    }
-  } else {
-    await startCodChallenge(order);
+  try {
+    const rz = await createRazorpayOrder({ amount: order.amounts.total, receipt: order.orderNumber, notes: { orderId: String(order._id), orderNumber: order.orderNumber } });
+    order.payment.razorpayOrderId = rz.id;
+    await order.save();
+  } catch (err) {
+    await cancelOrder(order, { source: "system", reason: "Payment could not be started" });
+    throw err;
   }
   return checkoutResponse(order);
 }
 
-// --- COD confirmation ------------------------------------------------------------------------
-
-async function startCodChallenge(order) {
-  const { challenge, code } = await otp.createChallenge({ purpose: "cod", email: order.email, user: order.user });
-  order.cod.challengeId = challenge.challengeId;
-  await order.save();
-  enqueue("cod-otp", () => sendOtpEmail({ to: order.email, code, purpose: "cod" }));
-  return challenge.challengeId;
-}
-
-async function resendCodCode(order) {
-  if (order.status !== "cod_pending_confirmation") throw new AppError(409, "ORDER_NOT_AWAITING_CONFIRMATION", "This order doesn’t need confirming.");
-  try {
-    const { challenge, code } = await otp.resendChallenge(order.cod.challengeId);
-    enqueue("cod-otp", () => sendOtpEmail({ to: order.email, code, purpose: "cod" }));
-    return challenge.challengeId;
-  } catch (err) {
-    // The old code expired or was replaced by a newer order's code: issue a fresh one.
-    if (err.code === "BAD_REQUEST") return startCodChallenge(order);
-    throw err;
-  }
-}
-
-async function confirmCod(order, code) {
-  if (order.status === "cod_confirmed") return order;
-  if (order.status !== "cod_pending_confirmation") throw new AppError(409, "ORDER_NOT_AWAITING_CONFIRMATION", "This order can no longer be confirmed.");
-  if (order.reservedUntil && order.reservedUntil <= new Date()) throw new AppError(409, "ORDER_EXPIRED", "This order expired before it was confirmed. Please place it again.");
-  await otp.verifyChallenge({ challengeId: order.cod.challengeId, purpose: "cod", code });
-
-  const confirmed = await withTransaction(async (session) => {
-    const o = await Order.findOneAndUpdate(
-      { _id: order._id, status: "cod_pending_confirmation" },
-      { $set: { status: "cod_confirmed", "cod.confirmedAt": new Date() }, $unset: { reservedUntil: "" }, $push: { history: { status: "cod_confirmed", at: new Date(), source: "customer", by: order.user } } },
-      { new: true, session }
-    );
-    if (!o) return null;
-    await finaliseConfirmation(o, session);
-    return o;
-  });
-  if (!confirmed) throw new AppError(409, "ORDER_NOT_AWAITING_CONFIRMATION", "This order can no longer be confirmed.");
-  emails.orderConfirmed(confirmed);
-  return confirmed;
-}
-
-// Paid / COD-confirmed: the coupon use becomes permanent, a GST invoice number is assigned and the cart is emptied.
+// Paid: the coupon use becomes permanent, a GST invoice number is assigned and the cart is emptied.
 async function finaliseConfirmation(order, session) {
   if (order.coupon?.redemption) await confirmRedemption(order.coupon.redemption, { session });
   order.invoiceNumber = await nextInvoiceNumber(session);
@@ -423,7 +352,6 @@ const CLAIMABLE = ["payment_pending", "cancelled"];
 // order, or — staff only — a payment link / manual payment noting this order number), is for the full
 // amount and isn't already used by another order. Without an id, Razorpay is simply asked again.
 async function claimPayment(order, { paymentId, source = "customer", by, allowUnlinked = false } = {}) {
-  if (order.paymentMethod !== "razorpay") throw new AppError(409, "NOT_PREPAID", "This order is paid by Cash on Delivery.");
   if (order.payment?.capturedAt && (!paymentId || order.payment.razorpayPaymentId === paymentId)) return { order, result: "already_paid" };
   if (!razorpayConfigured()) throw new AppError(503, "PAYMENTS_UNAVAILABLE", "Online payments aren’t available right now. Please contact us with your payment id.");
 
@@ -486,7 +414,7 @@ async function resumePayment(order) {
 // Asks Razorpay whether an unpaid order was actually paid (missed / delayed webhook). Returns the
 // updated order if a payment was applied, otherwise null.
 async function reconcilePayment(order, { source = "system" } = {}) {
-  if (order.paymentMethod !== "razorpay" || !order.payment?.razorpayOrderId || order.payment.capturedAt) return null;
+  if (!order.payment?.razorpayOrderId || order.payment.capturedAt) return null;
   const payments = await fetchOrderPayments(order.payment.razorpayOrderId);
   const best = payments.find((p) => p.status === "captured") || payments.find((p) => p.status === "authorized");
   if (!best) return null;
@@ -581,7 +509,7 @@ async function recordDispute(dispute, { status, occurredAt = new Date() }) {
 async function cancelOrder(order, { source, by, reason }) {
   if (order.status === "cancelled") return order;
   assertTransition(order.status, "cancelled");
-  const wasAwaiting = AWAITING.includes(order.status);
+  const wasAwaiting = order.status === "payment_pending";
   const paid = Boolean(order.payment?.capturedAt);
   const cancelled = await withTransaction(async (session) => {
     const o = await Order.findOneAndUpdate(
@@ -601,7 +529,7 @@ async function cancelOrder(order, { source, by, reason }) {
   if (!wasAwaiting) emails.orderCancelled(cancelled);
   if (order.shipment?.shiprocketOrderId) await cancelBookedShipment(cancelled);
   if (indiaPost.isActive(order.shipment)) await stopIndiaPostParcel(cancelled);
-  if (paid && cancelled.paymentMethod === "razorpay") {
+  if (paid) {
     const settings = await getPaymentSettings();
     const autoOn = settings.autoRefundOnCancel ?? getEnv().RAZORPAY_AUTO_REFUND_ON_CANCEL !== false;
     if (autoOn) return autoRefund(cancelled, { by });
@@ -621,9 +549,9 @@ async function autoRefund(order, { by }) {
   }
 }
 
-// Cron: unpaid / unconfirmed orders past their hold give their stock and coupon back.
+// Cron: unpaid orders past their hold give their stock and coupon back.
 async function expireReservations(now = new Date()) {
-  const stale = await Order.find({ status: { $in: AWAITING }, reservedUntil: { $lte: now } }).limit(200);
+  const stale = await Order.find({ status: "payment_pending", reservedUntil: { $lte: now } }).limit(200);
   let count = 0;
   for (const order of stale) {
     if (order.status === "payment_pending" && order.payment?.razorpayOrderId) {
@@ -635,7 +563,7 @@ async function expireReservations(now = new Date()) {
       }
     }
     try {
-      await cancelOrder(order, { source: "system", reason: order.status === "payment_pending" ? "Payment wasn’t completed in time" : "Order wasn’t confirmed in time" });
+      await cancelOrder(order, { source: "system", reason: "Payment wasn’t completed in time" });
       count += 1;
     } catch (err) {
       if (err.code !== "ORDER_CHANGED") logger.error({ err: err.message, orderNumber: order.orderNumber }, "Couldn't expire order");
@@ -645,7 +573,7 @@ async function expireReservations(now = new Date()) {
 }
 
 // Cron: an instant order that hasn't left yet when its promised time is near gets one reminder to staff.
-const INSTANT_OPEN = ["paid", "cod_confirmed", "processing", "packed"];
+const INSTANT_OPEN = ["paid", "processing", "packed"];
 async function remindInstantOrders(now = new Date(), { leadMs = 45 * 60 * 1000 } = {}) {
   const due = await Order.find({ "delivery.method": "instant", status: { $in: INSTANT_OPEN }, "delivery.promisedBy": { $lte: new Date(now.getTime() + leadMs) }, "delivery.reminderSentAt": { $exists: false } }).limit(100);
   let sent = 0;
@@ -786,8 +714,8 @@ async function expressCourierFor(order, packaging) {
   if (env.SHIPROCKET_EXPRESS_COURIER_ID) return env.SHIPROCKET_EXPRESS_COURIER_ID;
   try {
     const p = packaging ?? (await packagingFor(order.items, {}));
-    const rates = await courierRates({ pincode: order.address.pincode, weightGrams: p.weightGrams, cod: order.paymentMethod === "cod", declaredValuePaise: order.amounts.total, box: p.box });
-    const usable = rates.filter((c) => c.etaDays && (order.paymentMethod !== "cod" || c.cod));
+    const rates = await courierRates({ pincode: order.address.pincode, weightGrams: p.weightGrams, declaredValuePaise: order.amounts.total, box: p.box });
+    const usable = rates.filter((c) => c.etaDays);
     const air = usable.filter((c) => !c.surface);
     const pool = air.length ? air : usable;
     pool.sort((a, b) => a.etaDays - b.etaDays || a.rate - b.rate);
@@ -847,49 +775,35 @@ async function applyTracking(order, { status, events = [], trackingUrl, target =
 
 // --- Refunds (admin only) --------------------------------------------------------------------
 
-async function refundOrder(order, { amount, note, reference, by, source = "admin" }) {
+async function refundOrder(order, { amount, note, by, source = "admin" }) {
   if (!canTransition(order.status, "refunded")) throw new AppError(409, "INVALID_TRANSITION", "Only cancelled, delivered or returned orders can be refunded.");
   if (["pending", "processed"].includes(order.refund?.status)) throw new AppError(409, "REFUND_EXISTS", "A refund has already been started for this order.");
   const value = amount ?? order.amounts.total;
   if (value < 1 || value > order.amounts.total) throw AppError.badRequest("The refund can’t be more than the order total.", [{ path: "amount", message: "Too large" }]);
 
-  if (order.paymentMethod === "razorpay") {
-    if (!order.payment?.capturedAt) throw new AppError(409, "NOTHING_TO_REFUND", "Nothing was paid for this order.");
-    // Claim the refund first so two clicks (or a click racing the automatic refund) can't refund twice.
-    const claimed = await Order.findOneAndUpdate(
-      { _id: order._id, "refund.status": { $nin: ["pending", "processed"] } },
-      { $set: { refund: { status: "pending", amount: value, note } } },
-      { new: true }
-    );
-    if (!claimed) throw new AppError(409, "REFUND_EXISTS", "A refund has already been started for this order.");
-    let rz;
-    try {
-      // receipt ties the refund to the order in the Razorpay dashboard and reports.
-      rz = await refundPayment({ paymentId: order.payment.razorpayPaymentId, amount: value, receipt: `rf-${order.orderNumber}`, notes: { orderNumber: order.orderNumber, ...(note ? { reason: note } : {}) } });
-    } catch (err) {
-      await Order.updateOne({ _id: order._id }, { $set: { "refund.status": "failed", "refund.error": String(err.message).slice(0, 200) } });
-      throw err;
-    }
-    const updated = await Order.findByIdAndUpdate(
-      order._id,
-      { $set: { "refund.razorpayRefundId": rz.id }, $push: { history: { status: order.status, at: new Date(), source, by, note: `Refund of ${rupees(value)} started` } } },
-      { new: true }
-    );
-    // Razorpay sometimes processes instantly; otherwise the refund.processed webhook finishes the job.
-    return rz.status === "processed" ? finaliseRefund(updated, { refundId: rz.id, amount: value }) : updated;
-  }
-
-  // COD: paid in cash on delivery, refunded manually by bank transfer / UPI.
-  if (order.status !== "delivered") throw new AppError(409, "NOTHING_TO_REFUND", "Nothing was collected for this Cash on Delivery order.");
-  if (!reference) throw AppError.badRequest("Enter the bank transfer or UPI reference.", [{ path: "reference", message: "Required for COD refunds" }]);
-  const updated = await Order.findOneAndUpdate(
-    { _id: order._id, status: order.status },
-    { $set: { status: "refunded", refund: { status: "processed", amount: value, reference, note, processedAt: new Date() } }, $push: { history: { status: "refunded", at: new Date(), source: "admin", by, note } } },
+  if (!order.payment?.capturedAt) throw new AppError(409, "NOTHING_TO_REFUND", "Nothing was paid for this order.");
+  // Claim the refund first so two clicks (or a click racing the automatic refund) can't refund twice.
+  const claimed = await Order.findOneAndUpdate(
+    { _id: order._id, "refund.status": { $nin: ["pending", "processed"] } },
+    { $set: { refund: { status: "pending", amount: value, note } } },
     { new: true }
   );
-  if (!updated) throw new AppError(409, "ORDER_CHANGED", "This order was just updated. Please refresh and try again.");
-  emails.orderRefunded(updated);
-  return updated;
+  if (!claimed) throw new AppError(409, "REFUND_EXISTS", "A refund has already been started for this order.");
+  let rz;
+  try {
+    // receipt ties the refund to the order in the Razorpay dashboard and reports.
+    rz = await refundPayment({ paymentId: order.payment.razorpayPaymentId, amount: value, receipt: `rf-${order.orderNumber}`, notes: { orderNumber: order.orderNumber, ...(note ? { reason: note } : {}) } });
+  } catch (err) {
+    await Order.updateOne({ _id: order._id }, { $set: { "refund.status": "failed", "refund.error": String(err.message).slice(0, 200) } });
+    throw err;
+  }
+  const updated = await Order.findByIdAndUpdate(
+    order._id,
+    { $set: { "refund.razorpayRefundId": rz.id }, $push: { history: { status: order.status, at: new Date(), source, by, note: `Refund of ${rupees(value)} started` } } },
+    { new: true }
+  );
+  // Razorpay sometimes processes instantly; otherwise the refund.processed webhook finishes the job.
+  return rz.status === "processed" ? finaliseRefund(updated, { refundId: rz.id, amount: value }) : updated;
 }
 
 // refund.processed webhook (or an instant refund). Partial refunds keep the order's status.
@@ -923,8 +837,6 @@ module.exports = {
   prepareCheckout,
   quoteView,
   placeOrder,
-  confirmCod,
-  resendCodCode,
   markPaid,
   settleRazorpayPayment,
   reconcilePayment,
@@ -946,5 +858,4 @@ module.exports = {
   failRefund,
   newOrderNumber,
   PREPAID_HOLD_MS,
-  COD_HOLD_MS,
 };

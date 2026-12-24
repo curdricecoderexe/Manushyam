@@ -1,5 +1,4 @@
 const { Order, WebhookEvent } = require("../Models/Order");
-const { DeliverySettings, getDeliverySettings } = require("../Models/Delivery");
 const { PaymentSettings, getPaymentSettings } = require("../Models/PaymentSettings");
 const orders = require("../Services/orders");
 const webhooks = require("../Services/webhooks");
@@ -32,11 +31,7 @@ async function autoRefundEnabled(env = getEnv()) {
 // Razorpay set-up and webhook health, for the admin payments page. Never returns secrets.
 async function status(req, res) {
   const env = getEnv();
-  const [health, autoRefund, delivery] = await Promise.all([
-    webhooks.webhookHealth(),
-    autoRefundEnabled(env),
-    getDeliverySettings(),
-  ]);
+  const [health, autoRefund] = await Promise.all([webhooks.webhookHealth(), autoRefundEnabled(env)]);
   res.json({
     razorpay: {
       configured: razorpayConfigured(env),
@@ -48,14 +43,13 @@ async function status(req, res) {
       webhookPath: "/api/webhooks/razorpay",
       events: Object.keys(webhooks.RAZORPAY_EVENTS),
     },
-    cod: { enabled: Boolean(delivery.cod?.enabled) },
     webhooks: { ...health, maxAttempts: webhooks.MAX_ATTEMPTS },
   });
 }
 
-// Admin toggles for auto-refund and COD. Either key is optional; only the keys sent are applied.
+// Admin toggle for automatic refunds on cancellation.
 async function updateSettings(req, res) {
-  const { autoRefundOnCancel, codEnabled } = req.body;
+  const { autoRefundOnCancel } = req.body;
   const changes = {};
   if (typeof autoRefundOnCancel === "boolean") {
     await PaymentSettings.findByIdAndUpdate(
@@ -64,14 +58,6 @@ async function updateSettings(req, res) {
       { upsert: true, setDefaultsOnInsert: true }
     );
     changes.autoRefundOnCancel = autoRefundOnCancel;
-  }
-  if (typeof codEnabled === "boolean") {
-    await DeliverySettings.findByIdAndUpdate(
-      "delivery",
-      { $set: { "cod.enabled": codEnabled } },
-      { upsert: true, setDefaultsOnInsert: true }
-    );
-    changes.codEnabled = codEnabled;
   }
   if (Object.keys(changes).length) audit(req, { action: "payments.settings_update", after: changes });
   return status(req, res);

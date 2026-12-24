@@ -35,7 +35,9 @@ function adminSystemRoutes() {
   router.get("/admin/users/:id/orders", ...admin, byId, validate({ query: schemas.userOrdersQuery }), users.userOrders);
   router.post("/admin/users", ...admin, write, validate({ body: schemas.userCreate }), users.createUser);
   router.patch("/admin/users/:id", ...admin, write, byId, validate({ body: schemas.userUpdate }), users.updateUser);
-  router.delete("/admin/users/:id", ...admin, write, byId, validate({ query: schemas.userDeleteQuery }), users.deleteUser);
+  // Deletes are confirmed with a code emailed to the admin: request it, then send it with the delete.
+  router.post("/admin/users/:id/delete/challenge", ...admin, write, byId, validate({ body: schemas.userDeleteChallenge }), users.deleteUserChallenge);
+  router.delete("/admin/users/:id", ...admin, write, byId, validate({ query: schemas.userDeleteQuery, body: schemas.adminCode }), users.deleteUser);
   router.post("/admin/users/:id/restore", ...admin, write, byId, users.restoreUser);
   router.post("/admin/users/:id/block", ...admin, write, byId, validate({ body: schemas.userBlock }), users.blockUser);
   router.post("/admin/users/:id/unblock", ...admin, write, byId, users.unblockUser);

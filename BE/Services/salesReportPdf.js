@@ -81,7 +81,7 @@ function buildSalesPdf(report) {
     rows: [
       ["New customers", `${report.customers.new.customers} / ${report.customers.new.orders}`, inr(report.customers.new.revenue)],
       ["Returning customers", `${report.customers.returning.customers} / ${report.customers.returning.orders}`, inr(report.customers.returning.revenue)],
-      ...report.payments.map((p) => [p.method === "cod" ? "Cash on Delivery" : "Prepaid (Razorpay)", `— / ${p.orders}`, inr(p.revenue)]),
+      ...report.payments.map((p) => ["Prepaid (Razorpay)", `— / ${p.orders}`, inr(p.revenue)]),
     ],
   });
 

@@ -60,7 +60,7 @@ export default function Home() {
   return (
     <>
       <Seo
-        description="Ayurvedic anti-hair-fall therapy for men and women, crafted with the 5000-year-old KASHAYAM process. Delivery across India, COD available."
+        description="Ayurvedic anti-hair-fall therapy for men and women, crafted with the 5000-year-old KASHAYAM process. Delivery across India, secure online payments."
         path="/"
         jsonLd={siteJsonLd({ email: CONTACT.careEmail, phone: `+${CONTACT.whatsapp}`, social: settings?.social })}
       />

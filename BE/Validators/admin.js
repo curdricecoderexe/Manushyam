@@ -47,6 +47,9 @@ const schemas = {
     })
     .strict(),
   userDeleteQuery: z.object({ mode: z.enum(["soft", "hard"]).default("soft") }).strict(),
+  userDeleteChallenge: z.object({ mode: z.enum(["soft", "hard"]).default("soft") }).strict(),
+  // The emailed code that confirms a delete (Services/adminOtp.js).
+  adminCode: z.object({ challengeId: z.string().uuid(), code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code") }).strict(),
 
   // --- appearance ---
   slotParam: z.object({ key: z.enum(APPEARANCE_SLOTS) }).strict(),
@@ -72,7 +75,7 @@ const schemas = {
     .strict()
     .refine((r) => !r.from || !r.to || r.from <= r.to, { message: "Start must be on or before the end", path: ["from"] }),
   ordersExportQuery: z
-    .object({ from: day.optional(), to: day.optional(), status: z.string().max(40).optional(), paymentMethod: z.enum(["razorpay", "cod"]).optional() })
+    .object({ from: day.optional(), to: day.optional(), status: z.string().max(40).optional(), paymentMethod: z.enum(["razorpay"]).optional() })
     .strict(),
 
   // --- audit log ---

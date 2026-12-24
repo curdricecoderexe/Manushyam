@@ -54,7 +54,6 @@ function ToggleRow({ label, hint, checked, onChange, busy, onLabel = "On", offLa
 function SetupPanel({ status, onPatched }) {
   const { toast } = useToast();
   const rz = status.razorpay;
-  const codEnabled = Boolean(status.cod?.enabled);
   const [busy, setBusy] = useState(false);
 
   async function patch(body) {
@@ -71,7 +70,7 @@ function SetupPanel({ status, onPatched }) {
   }
 
   const rows = [
-    ["Status", rz.configured ? (rz.mode === "live" ? "Live — taking real payments" : "Test mode — no real money moves") : "Not configured: checkout offers Cash on Delivery only", "text"],
+    ["Status", rz.configured ? (rz.mode === "live" ? "Live — taking real payments" : "Test mode — no real money moves") : "Not configured: checkout can't take orders", "text"],
     ["API key", rz.keyId ?? "—", "secret"],
     ["Webhook URL", webhookUrl(rz.webhookPath), "code"],
     ["Account check", rz.accountLocked ? "On — webhooks for other Razorpay accounts are ignored" : "Off (set RAZORPAY_ACCOUNT_ID to turn it on)", "text"],
@@ -119,14 +118,6 @@ function SetupPanel({ status, onPatched }) {
               checked={rz.autoRefundOnCancel}
               onChange={(v) => patch({ autoRefundOnCancel: v })}
               busy={busy}
-            />
-            <ToggleRow
-              label="Accept Cash on Delivery"
-              hint={codEnabled ? "Checkout shows COD alongside prepaid, where the PIN code and courier allow it." : "COD is hidden at checkout — customers must pay online."}
-              checked={codEnabled}
-              onChange={(v) => patch({ codEnabled: v })}
-              busy={busy}
-              danger={codEnabled === false}
             />
           </div>
         </div>

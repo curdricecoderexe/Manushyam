@@ -63,8 +63,10 @@ const OTP_COPY = {
   register: { subject: "Your Manushyam verification code", heading: "Verify your email", lead: "Use this code to finish creating your account." },
   login: { subject: "Your Manushyam sign-in code", heading: "Confirm it’s you", lead: "Use this code to finish signing in." },
   reset: { subject: "Reset your Manushyam password", heading: "Reset your password", lead: "Use this code to set a new password." },
-  cod: { subject: "Confirm your Manushyam Cash on Delivery order", heading: "Confirm your order", lead: "Enter this code at checkout to confirm your Cash on Delivery order." },
   refund: { subject: "Confirm the Manushyam refund", heading: "Confirm the refund", lead: "A refund is being started from the admin console. Use this code to confirm it." },
+  delete_user: { subject: "Confirm the account deletion", heading: "Confirm the deletion", lead: "A customer or staff account is being deleted from the admin console. Use this code to confirm it. If this wasn’t you, don’t share the code and change your password." },
+  delete_product: { subject: "Confirm the product deletion", heading: "Confirm the deletion", lead: "A product is being deleted permanently from the admin console. Use this code to confirm it. If this wasn’t you, don’t share the code and change your password." },
+  delete_order: { subject: "Confirm the order deletion", heading: "Confirm the deletion", lead: "An order is being deleted from the admin console. Use this code to confirm it. If this wasn’t you, don’t share the code and change your password." },
 };
 
 function sendOtpEmail({ to, code, purpose }) {

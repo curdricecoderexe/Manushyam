@@ -206,7 +206,7 @@ function Summary() {
       </div>
       <ul className="grid grid-cols-3 gap-2 text-center text-xs text-ink-700">
         {[
-          ["COD available", ICONS.cash],
+          ["UPI & cards", ICONS.cash],
           ["Razorpay secure", ICONS.lock],
           ["GST invoice", ICONS.invoice],
         ].map(([label, icon]) => (

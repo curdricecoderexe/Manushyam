@@ -22,6 +22,7 @@ const { priceCart } = require("../Services/pricing");
 const security = require("../Services/security");
 const { AuditLog } = require("../Models/AuditLog");
 const { getEnv } = require("../Config/runtime");
+const { sendAdminCode, checkAdminCode } = require("../Services/adminOtp");
 const { AppError } = require("../Utils/AppError");
 
 
@@ -243,7 +244,7 @@ async function userInsights(user) {
       customerForDays: days(user.createdAt),
       products: products.map((p) => ({ sku: p._id, name: p.name, variantLabel: p.variant ?? null, slug: p.slug, image: p.image?.url ? { url: p.image.url, alt: p.image.alt || "" } : null, units: p.units, spent: p.spent, orders: p.orders.length, lastBoughtAt: p.last })),
       payments: Object.fromEntries(payments.map((p) => [p._id, { orders: p.orders, amount: p.amount }])),
-      refunds: refunds.map((o) => ({ orderNumber: o.orderNumber, status: o.refund.status, amount: o.refund.amount ?? null, reference: o.refund.reference ?? null, processedAt: o.refund.processedAt ?? null, paymentMethod: o.paymentMethod, orderTotal: o.amounts.total })),
+      refunds: refunds.map((o) => ({ orderNumber: o.orderNumber, status: o.refund.status, amount: o.refund.amount ?? null, processedAt: o.refund.processedAt ?? null, paymentMethod: o.paymentMethod, orderTotal: o.amounts.total })),
       refundedTotal: refunds.filter((o) => o.refund.status === "processed").reduce((n, o) => n + (o.refund.amount ?? 0), 0),
       coupons: coupons.map((o) => ({ code: o.coupon.code, discount: o.coupon.discount ?? 0, orderNumber: o.orderNumber, status: o.status, at: o.createdAt })),
     },
@@ -428,11 +429,22 @@ async function updateUser(req, res) {
 // Soft delete (default): the account can't sign in and is hidden, but orders and history stay intact.
 // Hard delete: removes the account and its personal data — only for accounts with no orders,
 // because orders (GST invoices) must be kept.
+// Step 1 of a delete: checks it's allowed, then emails the admin a code pinned to this account and mode.
+async function deleteUserChallenge(req, res) {
+  const user = await loadUser(req.params.id);
+  assertNotSelf(req, user, "You can’t delete your own account here.");
+  await assertNotLastAdmin(user);
+  const { mode } = req.body;
+  if (mode === "hard" && (await Order.exists({ user: user._id }))) throw new AppError(409, "HAS_ORDERS", "This customer has orders, which must be kept for GST. Use a soft delete instead.");
+  res.json(await sendAdminCode(req, "delete_user", { userId: String(user._id), mode }));
+}
+
 async function deleteUser(req, res) {
   const user = await loadUser(req.params.id);
   assertNotSelf(req, user, "You can’t delete your own account here.");
   await assertNotLastAdmin(user);
   const { mode } = req.validatedQuery;
+  await checkAdminCode(req, "delete_user", req.body ?? {}, { userId: String(user._id), mode }, "Start the delete again to get a new code.");
 
   if (mode === "hard") {
     if (await Order.exists({ user: user._id })) throw new AppError(409, "HAS_ORDERS", "This customer has orders, which must be kept for GST. Use a soft delete instead.");
@@ -477,4 +489,4 @@ async function restoreUser(req, res) {
   return res.json({ user: adminView(user) });
 }
 
-module.exports = { userOrders, ordersPage, cartView, statsFor, listUsers, getUser, createUser, updateUser, deleteUser, restoreUser, blockUser, unblockUser };
+module.exports = { userOrders, ordersPage, cartView, statsFor, listUsers, getUser, createUser, updateUser, deleteUser, deleteUserChallenge, restoreUser, blockUser, unblockUser };

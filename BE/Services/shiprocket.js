@@ -132,26 +132,25 @@ async function walletBalance() {
   return Math.round(rupees * 100);
 }
 
-// Couriers that can deliver to a PIN, summarised: fastest ETA, whether any courier offers COD.
-async function checkServiceability({ pincode, weightGrams = 500, cod = true }) {
+// Couriers that can deliver to a PIN (prepaid), summarised: fastest ETA and the recommended courier.
+async function checkServiceability({ pincode, weightGrams = 500 }) {
   const env = getEnv();
-  const key = `${pincode}:${Math.ceil(weightGrams / 500)}:${cod ? 1 : 0}`;
+  const key = `${pincode}:${Math.ceil(weightGrams / 500)}`;
   const hit = serviceabilityCache.get(key);
   if (hit && hit.expiresAt > Date.now()) return hit.value;
 
-  const qs = new URLSearchParams({ pickup_postcode: env.SHIPROCKET_PICKUP_PIN, delivery_postcode: pincode, weight: String(Math.max(0.1, weightGrams / 1000)), cod: cod ? "1" : "0" });
+  const qs = new URLSearchParams({ pickup_postcode: env.SHIPROCKET_PICKUP_PIN, delivery_postcode: pincode, weight: String(Math.max(0.1, weightGrams / 1000)), cod: "0" });
   const data = await request("GET", `/courier/serviceability/?${qs}`);
   const couriers = data?.data?.available_courier_companies ?? [];
   let value;
   if (!couriers.length) {
-    value = { serviceable: false, codAvailable: false, etaDays: null, courier: null };
+    value = { serviceable: false, etaDays: null, courier: null };
   } else {
     const days = couriers.map((c) => Number(c.estimated_delivery_days)).filter((n) => Number.isFinite(n) && n > 0);
     const recommendedId = data?.data?.recommended_courier_company_id;
     const best = couriers.find((c) => recommendedId && c.courier_company_id === recommendedId) ?? [...couriers].sort((a, b) => Number(a.estimated_delivery_days || 99) - Number(b.estimated_delivery_days || 99))[0];
     value = {
       serviceable: true,
-      codAvailable: couriers.some((c) => Number(c.cod) === 1),
       etaDays: days.length ? { min: Math.min(...days), max: Math.max(...days) } : null,
       courier: best?.courier_name ?? null,
     };
@@ -205,12 +204,10 @@ function orderPayload(order, packaging) {
     billing_phone: mobile(a.phone),
     shipping_is_billing: true,
     order_items: order.items.map((i) => ({ name: i.variantLabel ? `${i.name} (${i.variantLabel})`.slice(0, 200) : i.name, sku: i.sku, units: i.qty, selling_price: rupees(i.price), tax: env.GST_RATE_PERCENT })),
-    payment_method: order.paymentMethod === "cod" ? "COD" : "Prepaid",
-    // Shiprocket's order total (and the COD amount the courier collects) is
-    // sub_total + shipping + transaction charges − discount, which equals our order total.
+    payment_method: "Prepaid",
+    // Shiprocket's order total is sub_total + shipping − discount, which equals our order total.
     sub_total: rupees(order.amounts.subtotal),
     shipping_charges: rupees(order.amounts.shipping),
-    transaction_charges: rupees(order.amounts.codFee),
     total_discount: rupees(order.amounts.discount),
     length: packaging.box.lengthCm,
     breadth: packaging.box.breadthCm,
@@ -303,13 +300,13 @@ async function updateOrder(order, packaging) {
 }
 
 // Every courier that can take this shipment, with its rate and ETA, cheapest first.
-async function courierRates({ pincode, weightGrams, cod, declaredValuePaise, box }) {
+async function courierRates({ pincode, weightGrams, declaredValuePaise, box }) {
   const env = getEnv();
   const qs = new URLSearchParams({
     pickup_postcode: env.SHIPROCKET_PICKUP_PIN,
     delivery_postcode: pincode,
     weight: String(Math.max(0.1, Math.round(weightGrams) / 1000)),
-    cod: cod ? "1" : "0",
+    cod: "0",
     ...(declaredValuePaise ? { declared_value: String(rupees(declaredValuePaise)) } : {}),
     ...(box ? { length: String(box.lengthCm), breadth: String(box.breadthCm), height: String(box.heightCm) } : {}),
   });
@@ -322,7 +319,6 @@ async function courierRates({ pincode, weightGrams, cod, declaredValuePaise, box
       rate: Math.round(Number(c.rate ?? c.freight_charge ?? 0) * 100),
       etaDays: Number(c.estimated_delivery_days) || null,
       etd: c.etd ?? null,
-      cod: Number(c.cod) === 1,
       rating: c.rating !== undefined ? Number(c.rating) : null,
       surface: c.is_surface === true || c.mode === 0,
       recommended: recommended !== undefined && c.courier_company_id === recommended,

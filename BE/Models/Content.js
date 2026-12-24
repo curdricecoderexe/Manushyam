@@ -104,7 +104,7 @@ async function getAppearance() {
 }
 
 const SETTINGS_DEFAULTS = {
-  announcements: ["Delivery across India", "COD Available", "Razorpay Secure Payments", "Shiprocket Shipping"],
+  announcements: ["Delivery across India", "UPI, Cards & Net Banking", "Razorpay Secure Payments", "Shiprocket Shipping"],
   heroSubline: "Fix falling hairs after 3rd application",
   rating: { value: 4.8, source: "on Amazon & Flipkart" },
   trustedBy: "Trusted by 10,000+ customers across India",

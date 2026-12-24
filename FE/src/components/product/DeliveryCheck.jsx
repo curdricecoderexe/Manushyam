@@ -15,7 +15,7 @@ function savedPin() {
   }
 }
 
-// "Check delivery" on the product page: ETA and COD for a PIN code (a preview; checkout recomputes it).
+// "Check delivery" on the product page: ETA and fee for a PIN code (a preview; checkout recomputes it).
 export function DeliveryCheck({ subtotal }) {
   const [pin, setPin] = useState(savedPin);
   const [result, setResult] = useState(null);
@@ -82,7 +82,6 @@ export function DeliveryCheck({ subtotal }) {
                 Delivery by <strong className="font-semibold">{deliveryEta(fastest)}</strong>
                 {fastest.fee ? ` · ${formatPaise(fastest.fee)}` : " · Free"}
               </span>
-              <span className="text-ink-500"> · {result.codAvailable ? "COD available" : "Prepaid only"}</span>
               {result.methods.some((m) => m.id === "instant") && <span className="block font-medium text-leaf-800">Instant delivery available today</span>}
             </>
           ) : (

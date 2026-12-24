@@ -4,7 +4,6 @@ import { ChevronLeft } from "lucide-react";
 import { Card, Skeleton, StatusPill } from "../../components/ui/primitives";
 import { Button } from "../../components/ui/button";
 import { OrderTimeline, ShipmentEvents } from "../../components/order/OrderTimeline";
-import { CodConfirm } from "../../components/order/CodConfirm";
 import { PaymentClaim } from "../../components/order/PaymentClaim";
 import { ReviewForm } from "../../components/reviews/ReviewForm";
 import { Stars } from "../../components/reviews/Stars";
@@ -224,20 +223,6 @@ export default function OrderDetail() {
         </StatusPill>
       </div>
 
-      {order.status === "cod_pending_confirmation" && (
-        <Card className="border-gold-600 p-5">
-          <h3 className="mb-3 text-xl">Confirm your Cash on Delivery order</h3>
-          <CodConfirm
-            orderNumber={order.orderNumber}
-            onConfirmed={async (o) => {
-              setOrder(o);
-              await reload();
-              toast({ message: "Your order is confirmed.", tone: "success" });
-            }}
-          />
-        </Card>
-      )}
-
       {order.status === "payment_pending" && <AwaitingPayment order={order} onUpdated={setOrder} />}
       {order.status === "cancelled" && order.canClaimPayment && (
         <PaymentClaim
@@ -313,12 +298,6 @@ export default function OrderDetail() {
             <dt>Shipping ({order.delivery?.method ?? "standard"})</dt>
             <dd>{a.shipping ? formatPaise(a.shipping) : "Free"}</dd>
           </div>
-          {a.codFee > 0 && (
-            <div className="flex justify-between">
-              <dt>COD fee</dt>
-              <dd>{formatPaise(a.codFee)}</dd>
-            </div>
-          )}
           <div className="flex justify-between border-t border-sand-400 pt-2 font-serif text-lg text-cocoa-900">
             <dt>Total</dt>
             <dd className="font-bold text-brown-700">{formatPaise(a.total)}</dd>
@@ -338,7 +317,7 @@ export default function OrderDetail() {
         </Card>
         <Card className="flex flex-col gap-3 p-5 text-sm">
           <h3 className="text-xl">Payment & invoice</h3>
-          <p>{order.paymentMethod === "cod" ? "Cash on Delivery" : order.status === "payment_pending" || order.canClaimPayment ? "Online via Razorpay — not paid" : "Paid online via Razorpay"}</p>
+          <p>{order.status === "payment_pending" || order.canClaimPayment ? "Online via Razorpay — not paid" : "Paid online via Razorpay"}</p>
           <div className="flex flex-wrap gap-3">
             {order.hasInvoice && (
               <Button variant="outline" size="sm" onClick={invoice}>

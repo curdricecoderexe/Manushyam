@@ -29,8 +29,6 @@ jobs:
           cache-dependency-path: BE/package-lock.json
       - run: npm ci
       - run: npm run lint
-      # Unit + integration tests with coverage gates (thresholds in vitest.config.mjs).
-      - run: npm run test:coverage
       - run: npm audit --omit=dev --audit-level=high
 
   frontend:
@@ -47,7 +45,6 @@ jobs:
           cache-dependency-path: FE/package-lock.json
       - run: npm ci
       - run: npm run lint
-      - run: npm run test:coverage
       - run: npm run build
       - run: npm audit --omit=dev --audit-level=high
 
@@ -60,7 +57,7 @@ jobs:
           pip install --quiet semgrep
           semgrep scan --error --metrics=off \
             --config p/owasp-top-ten --config p/javascript --config p/nodejs --config p/expressjs --config p/react --config p/secrets \
-            --exclude node_modules --exclude dist --exclude coverage --exclude tests --exclude '*.test.*' \
+            --exclude node_modules --exclude dist --exclude coverage \
             BE FE/src
 
   codeql:

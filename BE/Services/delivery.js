@@ -1,7 +1,6 @@
 const { PincodeRule, getDeliverySettings } = require("../Models/Delivery");
 const { shiprocketConfigured, checkServiceability } = require("./shiprocket");
 const { indiaPostEnabled, COURIER: INDIA_POST } = require("./indiaPost");
-const { getEnv } = require("../Config/runtime");
 const { logger } = require("../Utils/logger");
 
 const PIN_RE = /^[1-9][0-9]{5}$/;
@@ -51,7 +50,6 @@ function instantOption({ settings, rule, subtotal, weightGrams, now }) {
       etaHours,
       etaLabel: etaHours.max ? `Today, within ${etaHours.min === etaHours.max ? etaHours.max : `${etaHours.min}–${etaHours.max}`} hours` : "Today",
       promisedBy: new Date(now.getTime() + etaHours.max * 3600 * 1000),
-      codAvailable: Boolean(cfg.codAvailable),
     },
   };
 }
@@ -66,7 +64,7 @@ async function findRule(pincode) {
 // recomputes this at order time; what the browser shows is only a preview.
 async function quoteDelivery({ pincode, subtotal = 0, weightGrams = 500, now = new Date() }) {
   const settings = await getDeliverySettings();
-  const unavailable = (message) => ({ pincode, serviceable: false, codAvailable: false, methods: [], message, cod: { fee: settings.cod.fee, maxOrder: settings.cod.maxOrder } });
+  const unavailable = (message) => ({ pincode, serviceable: false, methods: [], message });
   if (!PIN_RE.test(String(pincode))) return unavailable("Enter a valid 6-digit PIN code.");
 
   const rule = await findRule(pincode);
@@ -85,7 +83,7 @@ async function quoteDelivery({ pincode, subtotal = 0, weightGrams = 500, now = n
       logger.warn({ err: err.message, pincode }, "Serviceability check failed; using store rules");
     }
     // India Post delivers to every PIN code, so it takes the ones Shiprocket's couriers don't reach.
-    if (courier && !courier.serviceable && indiaPostEnabled()) courier = { serviceable: true, codAvailable: getEnv().INDIAPOST_COD, etaDays: null, courier: INDIA_POST };
+    if (courier && !courier.serviceable && indiaPostEnabled()) courier = { serviceable: true, etaDays: null, courier: INDIA_POST };
     if (courier && !courier.serviceable && !instant?.method) return unavailable("Our courier partners don’t deliver to this PIN code yet.");
   }
   const courierServes = !courier || courier.serviceable;
@@ -100,7 +98,6 @@ async function quoteDelivery({ pincode, subtotal = 0, weightGrams = 500, now = n
   }
   if (instant?.method) methods.push(instant.method);
 
-  const codAvailable = Boolean(settings.cod.enabled && (rule?.codAvailable ?? true) && (courierServes ? (courier ? courier.codAvailable : true) : instant.method.codAvailable));
   const belowMin = settings.minOrder > 0 && subtotal < settings.minOrder;
   return {
     pincode,
@@ -111,8 +108,6 @@ async function quoteDelivery({ pincode, subtotal = 0, weightGrams = 500, now = n
     methods,
     // Shown greyed out with the reason (e.g. outside instant-delivery hours).
     unavailableMethods: instant?.unavailable ? [instant.unavailable] : [],
-    codAvailable,
-    cod: { fee: settings.cod.fee, maxOrder: settings.cod.maxOrder },
     freeShippingThreshold: settings.freeShippingThreshold,
     minOrder: settings.minOrder,
     message: belowMin ? `Minimum order value is ₹${(settings.minOrder / 100).toLocaleString("en-IN")}.` : null,

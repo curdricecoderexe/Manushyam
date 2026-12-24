@@ -2,9 +2,7 @@ const mongoose = require("mongoose");
 
 const ORDER_STATUSES = [
   "payment_pending",
-  "cod_pending_confirmation",
   "paid",
-  "cod_confirmed",
   "processing",
   "packed",
   "shipped",
@@ -14,7 +12,7 @@ const ORDER_STATUSES = [
   "rto",
   "refunded",
 ];
-const PAYMENT_METHODS = ["razorpay", "cod"];
+const PAYMENT_METHODS = ["razorpay"];
 const DELIVERY_METHODS = ["standard", "express", "instant"];
 // Razorpay dispute states (payment.dispute.* webhooks).
 const DISPUTE_STATUSES = ["open", "under_review", "action_required", "won", "lost", "closed"];
@@ -24,7 +22,7 @@ const HISTORY_SOURCES = ["customer", "staff", "admin", "system", "razorpay", "sh
 const SHIPPING_PARTNERS = ["shiprocket", "india_post", "local"];
 
 // Customers can cancel up to (not including) packing.
-const CUSTOMER_CANCELLABLE = ["payment_pending", "cod_pending_confirmation", "paid", "cod_confirmed", "processing"];
+const CUSTOMER_CANCELLABLE = ["payment_pending", "paid", "processing"];
 
 const paise = { type: Number, min: 0, validate: { validator: Number.isInteger, message: "must be whole paise" } };
 
@@ -84,7 +82,6 @@ const orderSchema = new mongoose.Schema(
       subtotal: { ...paise, required: true },
       discount: { ...paise, default: 0 },
       shipping: { ...paise, default: 0 },
-      codFee: { ...paise, default: 0 },
       total: { ...paise, required: true },
     },
     coupon: { _id: false, code: String, discount: paise, redemption: { type: mongoose.Schema.Types.ObjectId, ref: "CouponRedemption" } },
@@ -136,14 +133,11 @@ const orderSchema = new mongoose.Schema(
         default: undefined,
       },
     },
-    cod: { _id: false, challengeId: String, confirmedAt: Date },
     refund: {
       _id: false,
       status: { type: String, enum: ["none", "requested", "pending", "processed", "failed"], default: "none" },
       amount: paise,
       razorpayRefundId: String,
-      // COD refunds are paid out manually; the bank/UPI reference is recorded here.
-      reference: { type: String, maxlength: 120 },
       note: { type: String, maxlength: 300 },
       processedAt: Date,
       // Why Razorpay couldn't start or finish the refund (status "failed").
@@ -242,7 +236,7 @@ orderSchema.methods.toCustomer = function toCustomer() {
     history: this.history.map((h) => ({ status: h.status, at: h.at, note: h.note ?? null })),
     shipment: publicShipment(this.shipment),
     refund: this.refund?.status && this.refund.status !== "none" ? { status: this.refund.status, amount: this.refund.amount ?? null, processedAt: this.refund.processedAt ?? null } : null,
-    reservedUntil: ["payment_pending", "cod_pending_confirmation"].includes(this.status) ? this.reservedUntil : null,
+    reservedUntil: this.status === "payment_pending" ? this.reservedUntil : null,
     razorpayOrderId: this.status === "payment_pending" ? this.payment?.razorpayOrderId ?? null : null,
     canCancel: CUSTOMER_CANCELLABLE.includes(this.status),
     // "Paid but not confirmed?" — the customer can paste their Razorpay payment id (30 days).
@@ -271,10 +265,31 @@ orderSchema.methods.toTracking = function toTracking() {
   };
 };
 
+// Razorpay can still capture a late payment for an unpaid order this long after it was placed
+// (the same window customers get to claim one), so such an order is kept until then.
+const LATE_PAYMENT_WINDOW_MS = 30 * 24 * 3600 * 1000;
+
+// Why this order can't be deleted, or null when it can. Only a cancelled order that never took
+// money, never got a GST invoice and never reached a courier may go: everything else is a
+// financial record that must be kept.
+orderSchema.methods.deleteBlocker = function deleteBlocker(now = Date.now()) {
+  if (this.status !== "cancelled") return "Only cancelled orders can be deleted. Cancel it first.";
+  if (this.invoiceNumber) return "This order has a GST invoice, which must be kept.";
+  if (this.payment?.capturedAt || this.payment?.razorpayPaymentId) return "A payment was taken for this order, so it must be kept.";
+  if (this.refund?.status && this.refund.status !== "none") return "This order has a refund on record, so it must be kept.";
+  if (this.shipment?.awb || this.shipment?.shipmentId) return "This order was booked with a courier, so it must be kept.";
+  if (this.paymentMethod === "razorpay" && this.payment?.razorpayOrderId) {
+    const until = new Date(new Date(this.createdAt ?? now).getTime() + LATE_PAYMENT_WINDOW_MS);
+    if (until.getTime() > now) return `Razorpay can still take a late payment for this order. It can be deleted from ${until.toISOString().slice(0, 10)}.`;
+  }
+  return null;
+};
+
 orderSchema.methods.toAdmin = function toAdmin() {
   const obj = this.toObject({ versionKey: false });
   const { _id, ...rest } = obj;
-  return { id: String(_id), ...rest, user: String(rest.user) };
+  const deleteBlocker = this.deleteBlocker();
+  return { id: String(_id), ...rest, user: String(rest.user), canDelete: !deleteBlocker, deleteBlocker };
 };
 
 // Order submissions are keyed per customer so a double click or retry returns the same order.

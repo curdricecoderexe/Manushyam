@@ -23,7 +23,6 @@ const FIELDS = [
   { key: "SHIPROCKET_AUTO_PICKUP", group: "shiprocket", label: "Request pickup automatically", type: "boolean", help: "Schedule the courier pickup as soon as an AWB is assigned." },
   // --- India Post ---
   { key: "INDIAPOST_ENABLED", group: "indiaPost", label: "Use India Post", type: "boolean", help: "Adds India Post to the order panel and serves PIN codes Shiprocket’s couriers don’t reach." },
-  { key: "INDIAPOST_COD", group: "indiaPost", label: "India Post collects cash (COD)", type: "boolean", help: "Only with a COD agreement with India Post." },
   { key: "INDIAPOST_SERVICE", group: "indiaPost", label: "Service", type: "select", options: [{ value: "SP", label: "Speed Post" }, { value: "BP", label: "Business Parcel" }] },
   { key: "INDIAPOST_SERIES", group: "indiaPost", label: "Article number series", type: "text", optional: true, help: "The range India Post allotted, e.g. EK10000000-EK10000999. Empty = staff type or scan each number." },
   { key: "INDIAPOST_SENDER_PIN", group: "indiaPost", label: "Sender PIN code", type: "pincode", optional: true, help: "Printed on labels. Empty = the Shiprocket pickup PIN." },

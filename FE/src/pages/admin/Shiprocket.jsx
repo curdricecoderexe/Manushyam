@@ -142,7 +142,7 @@ export default function Shiprocket() {
                   </Link>
                   <span className="block text-xs text-ink-500">{formatDate(s.createdAt)}</span>
                   <span className="block text-xs text-ink-500">
-                    {formatPaise(s.total)} · {s.paymentMethod === "cod" ? "COD" : "Prepaid"}
+                    {formatPaise(s.total)} · Prepaid
                   </span>
                 </td>
                 <td className="px-3 py-3.5">

@@ -58,6 +58,9 @@ function adminOrderRoutes() {
   router.delete("/boxes/:id", ...admin, write, byId, shipping.deleteBox);
   router.post("/orders/:id/refund/challenge", ...admin, write, byId, validate({ body: schemas.refundChallenge }), ctrl.refundChallenge);
   router.post("/orders/:id/refund", ...admin, write, byId, validate({ body: schemas.refund }), ctrl.refund);
+  // Only cancelled, never-paid orders; confirmed with a code emailed to the admin.
+  router.post("/orders/:id/delete/challenge", ...admin, write, byId, ctrl.deleteOrderChallenge);
+  router.delete("/orders/:id", ...admin, write, byId, validate({ body: schemas.deleteConfirm }), ctrl.deleteOrder);
 
   router.get("/delivery", ...admin, ctrl.getDelivery);
   router.put("/delivery", ...admin, write, validate({ body: schemas.deliverySettings }), ctrl.updateDelivery);

@@ -54,14 +54,13 @@ const schemas = {
       addressId: objectId.optional(),
       pincode: pincode.optional(),
       deliveryMethod: z.enum(DELIVERY_METHODS).optional(),
-      paymentMethod: z.enum(PAYMENT_METHODS).optional(),
     })
     .strict(),
   place: z
     .object({
       addressId: objectId,
       deliveryMethod: z.enum(DELIVERY_METHODS),
-      paymentMethod: z.enum(PAYMENT_METHODS),
+      paymentMethod: z.enum(PAYMENT_METHODS).optional(),
       // The total the customer reviewed; the order is refused if the server's total differs.
       expectedTotal: paise,
     })
@@ -93,7 +92,6 @@ const schemas = {
       razorpay_signature: z.string().regex(/^[a-f0-9]{64}$/i),
     })
     .strict(),
-  codConfirm: z.object({ code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code") }).strict(),
   cancel: z.object({ reason: z.string().trim().max(200).optional() }).strict(),
   track: z.object({ orderNumber, email: z.string().trim().toLowerCase().email("Enter the email used for the order").max(254) }).strict(),
 
@@ -169,6 +167,7 @@ const schemas = {
     .strict(),
   boxSize: boxSchema(),
   boxSizeUpdate: boxSchema().partial(),
+  deleteConfirm: z.object({ challengeId: z.string().uuid(), code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code") }).strict(),
   refundChallenge: z
     .object({
       amount: z.number().int().min(1).max(10_000_000).optional(),
@@ -178,7 +177,6 @@ const schemas = {
     .object({
       amount: z.number().int().min(1).max(10_000_000).optional(),
       note,
-      reference: z.string().trim().max(120).optional(),
       challengeId: z.string().uuid(),
       code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code"),
     })
@@ -196,7 +194,6 @@ const schemas = {
           opensAt: hhmm,
           cutoffAt: hhmm,
           days: z.array(z.number().int().min(0).max(6)).max(7),
-          codAvailable: z.boolean(),
           maxOrder: paise,
           maxWeightGrams: z.number().int().min(0).max(100000),
         })
@@ -204,7 +201,6 @@ const schemas = {
         .partial()
         .refine((v) => !v.opensAt || !v.cutoffAt || v.opensAt < v.cutoffAt, { message: "The cut-off must be after the opening time", path: ["cutoffAt"] })
         .optional(),
-      cod: z.object({ enabled: z.boolean(), fee: paise.max(500000), maxOrder: paise }).strict().partial().optional(),
       minOrder: paise.optional(),
       serviceByDefault: z.boolean().optional(),
     })
@@ -215,7 +211,6 @@ const schemas = {
       city: z.string().trim().max(60).optional(),
       state: z.enum(INDIA_STATES).optional(),
       serviceable: z.boolean().optional(),
-      codAvailable: z.boolean().optional(),
       standardFee: paise.max(500000).optional(),
       eta: eta.optional(),
       expressAvailable: z.boolean().optional(),

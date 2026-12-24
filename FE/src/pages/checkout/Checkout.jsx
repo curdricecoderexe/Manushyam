@@ -3,21 +3,18 @@ import { Link, useNavigate } from "react-router";
 import { Seo } from "../../components/Seo";
 import { Card, Skeleton } from "../../components/ui/primitives";
 import { Button } from "../../components/ui/button";
-import { Dialog } from "../../components/ui/Dialog";
 import { PathIcon } from "../../components/ui/icons";
 import { ICONS } from "../../components/ui/icon-paths";
 import { CheckoutSteps } from "../../components/checkout/CheckoutSteps";
-import { CodConfirm } from "../../components/order/CodConfirm";
 import { AddressForm } from "../account/Addresses";
 import { useCart } from "../../cart/context";
-import { useToast } from "../../toast/context";
 import { api } from "../../lib/api";
 import { payWithRazorpay, verifyRazorpayPayment } from "../../lib/razorpay";
 import { deliveryEta } from "../../lib/orders";
 import { cn, formatPaise } from "../../lib/cn";
 
 // Errors that mean "the cart or prices moved under you": refresh everything and let the customer re-check.
-const STALE_CODES = ["PRICE_CHANGED", "CART_CHANGED", "OUT_OF_STOCK", "COD_UNAVAILABLE", "DELIVERY_UNAVAILABLE", "NOT_SERVICEABLE"];
+const STALE_CODES = ["PRICE_CHANGED", "CART_CHANGED", "OUT_OF_STOCK", "DELIVERY_UNAVAILABLE", "NOT_SERVICEABLE"];
 const isStale = (code) => STALE_CODES.includes(code) || String(code).startsWith("COUPON_");
 
 function newIdempotencyKey() {
@@ -104,12 +101,6 @@ function Summary({ quote, cart }) {
             <dt>Shipping</dt>
             <dd className={sel?.shipping ? "text-cocoa-900" : "text-leaf-800"}>{sel ? (sel.shipping ? formatPaise(sel.shipping) : "Free") : "—"}</dd>
           </div>
-          {sel?.codFee > 0 && (
-            <div className="flex justify-between">
-              <dt>COD fee</dt>
-              <dd className="text-cocoa-900">{formatPaise(sel.codFee)}</dd>
-            </div>
-          )}
           <div className="mt-1 flex items-baseline justify-between border-t border-sand-400 pt-3.5">
             <dt className="font-serif text-[19px] text-cocoa-900">Total</dt>
             <dd className="font-serif text-[26px] font-bold text-brown-700">{formatPaise(sel?.total ?? priced.total)}</dd>
@@ -135,20 +126,17 @@ function Summary({ quote, cart }) {
 
 export default function Checkout() {
   const { cart, isLoading: cartLoading, reload } = useCart();
-  const { toast } = useToast();
   const navigate = useNavigate();
   const [step, setStep] = useState(0);
   const [addresses, setAddresses] = useState(null);
   const [addressId, setAddressId] = useState(null);
   const [addingAddress, setAddingAddress] = useState(false);
   const [deliveryMethod, setDeliveryMethod] = useState("standard");
-  const [paymentMethod, setPaymentMethod] = useState(null);
   const [quote, setQuote] = useState(null);
   const [quoteError, setQuoteError] = useState("");
   const [quoteNonce, setQuoteNonce] = useState(0);
   const [placing, setPlacing] = useState(false);
   const [placeError, setPlaceError] = useState("");
-  const [codOrder, setCodOrder] = useState(null);
   // One key per submission attempt: a retried request after a network error replays the same order.
   const idemKey = useRef(null);
   // Set once the order is placed, so the emptied cart doesn't flash the "cart is empty" screen.
@@ -174,14 +162,12 @@ export default function Checkout() {
   useEffect(() => {
     if (!cart.count || finished) return undefined;
     let cancelled = false;
-    const body = { deliveryMethod, ...(addressId ? { addressId } : {}), ...(paymentMethod ? { paymentMethod } : {}) };
+    const body = { deliveryMethod, ...(addressId ? { addressId } : {}) };
     api("/api/checkout/quote", { method: "POST", body })
       .then((q) => {
         if (cancelled) return;
         setQuote(q);
         setQuoteError("");
-        if (!paymentMethod) setPaymentMethod(q.payment.razorpay.available ? "razorpay" : q.payment.cod.available ? "cod" : null);
-        else if (paymentMethod === "cod" && !q.payment.cod.available && q.payment.razorpay.available) setPaymentMethod("razorpay");
         if (q.selection.deliveryMethod && q.selection.deliveryMethod !== deliveryMethod) setDeliveryMethod(q.selection.deliveryMethod);
       })
       .catch((err) => !cancelled && setQuoteError(err.message));
@@ -189,7 +175,7 @@ export default function Checkout() {
     return () => {
       cancelled = true;
     };
-  }, [addressId, deliveryMethod, paymentMethod, cart.count, cart.total, quoteNonce, finished]);
+  }, [addressId, deliveryMethod, cart.count, cart.total, quoteNonce, finished]);
 
   const refreshAll = useCallback(async () => {
     await reload();
@@ -236,10 +222,9 @@ export default function Checkout() {
       const res = await api("/api/orders", {
         method: "POST",
         headers: { "Idempotency-Key": idemKey.current },
-        body: { addressId, deliveryMethod: quote.selection.deliveryMethod, paymentMethod, expectedTotal: quote.selection.total },
+        body: { addressId, deliveryMethod: quote.selection.deliveryMethod, paymentMethod: "razorpay", expectedTotal: quote.selection.total },
       });
       if (res.next.type === "razorpay") await pay(res);
-      else if (res.next.type === "cod_otp") setCodOrder(res);
       else await done(res.order.orderNumber);
     } catch (err) {
       // Keep the key after a network failure so retrying can't create a second order.
@@ -247,14 +232,14 @@ export default function Checkout() {
       setPlaceError(err.message);
       if (isStale(err.code)) {
         await refreshAll();
-        if (["COD_UNAVAILABLE", "NOT_SERVICEABLE", "DELIVERY_UNAVAILABLE"].includes(err.code)) setStep(err.code === "COD_UNAVAILABLE" ? 2 : 0);
+        if (["NOT_SERVICEABLE", "DELIVERY_UNAVAILABLE"].includes(err.code)) setStep(0);
       }
     } finally {
       setPlacing(false);
     }
   }
 
-  if (!cartLoading && !cart.count && !finished && !codOrder) {
+  if (!cartLoading && !cart.count && !finished) {
     return (
       <div className="container-page flex flex-col items-center gap-4 py-20 text-center">
         <Seo title="Checkout" path="/checkout" noindex />
@@ -272,8 +257,9 @@ export default function Checkout() {
   const methods = delivery?.methods ?? [];
   const chosenMethod = methods.find((m) => m.id === quote?.selection.deliveryMethod);
   const cartProblems = quote && (quote.cart.issues.length > 0 || !quote.cart.canCheckout);
-  const canPlace = quote && !cartProblems && delivery?.serviceable && !delivery.belowMinOrder && paymentMethod && address;
-  const payLabel = paymentMethod === "cod" ? "Place order (Cash on Delivery)" : `Pay ${formatPaise(quote?.selection.total ?? 0)} securely`;
+  const paymentReady = Boolean(quote?.payment.razorpay.available);
+  const canPlace = quote && !cartProblems && delivery?.serviceable && !delivery.belowMinOrder && paymentReady && address;
+  const payLabel = `Pay ${formatPaise(quote?.selection.total ?? 0)} securely`;
 
   return (
     <div className="container-page pb-24 pt-8">
@@ -371,7 +357,7 @@ export default function Checkout() {
                         <span className={m.fee ? "" : "text-leaf-800"}>{m.fee ? formatPaise(m.fee) : "Free"}</span>
                       </span>
                       <span className="text-sm">Arrives {deliveryEta(m)}</span>
-                      {m.id === "instant" && <span className="text-xs text-ink-500">Delivered by our local rider.{m.codAvailable ? "" : " Pay online for instant delivery."}</span>}
+                      {m.id === "instant" && <span className="text-xs text-ink-500">Delivered by our local rider.</span>}
                     </Radio>
                   ))}
                   {(delivery.unavailableMethods ?? []).map((m) => (
@@ -390,14 +376,14 @@ export default function Checkout() {
             )}
           </StepCard>
 
-          <StepCard index={2} step={step} title="Payment" onEdit={() => setStep(2)} summary={paymentMethod === "cod" ? "Cash on Delivery" : paymentMethod === "razorpay" ? "Pay online with Razorpay" : null}>
+          <StepCard index={2} step={step} title="Payment" onEdit={() => setStep(2)} summary={paymentReady ? "Pay online with Razorpay" : null}>
             {!quote ? (
               <Skeleton className="h-28" />
             ) : (
               <div className="flex flex-col gap-3">
                 <fieldset className="flex flex-col gap-3">
                   <legend className="sr-only">Choose how to pay</legend>
-                  <Radio name="payment" checked={paymentMethod === "razorpay"} disabled={!quote.payment.razorpay.available} onChange={() => setPaymentMethod("razorpay")}>
+                  <Radio name="payment" checked={paymentReady} disabled={!paymentReady} onChange={() => {}}>
                     <span className="flex items-center gap-2 font-medium text-cocoa-900">
                       <PathIcon d={ICONS.lock} size={16} strokeWidth={1.8} className="text-gold-600" />
                       Pay online
@@ -405,18 +391,8 @@ export default function Checkout() {
                     <span className="text-sm">UPI, cards, net banking & wallets — secured by Razorpay.</span>
                     {!quote.payment.razorpay.available && <span className="text-sm text-danger-600">Online payments are unavailable right now.</span>}
                   </Radio>
-                  <Radio name="payment" checked={paymentMethod === "cod"} disabled={!quote.payment.cod.available} onChange={() => setPaymentMethod("cod")}>
-                    <span className="flex justify-between gap-3 font-medium text-cocoa-900">
-                      <span className="flex items-center gap-2">
-                        <PathIcon d={ICONS.cash} size={16} strokeWidth={1.8} className="text-gold-600" />
-                        Cash on Delivery
-                      </span>
-                      {quote.payment.cod.fee > 0 && <span className="font-normal">+ {formatPaise(quote.payment.cod.fee)}</span>}
-                    </span>
-                    <span className="text-sm">{quote.payment.cod.available ? "Pay when it arrives. We’ll email you a code to confirm the order." : quote.payment.cod.reason}</span>
-                  </Radio>
                 </fieldset>
-                <Button variant="brown" className="self-start" disabled={!paymentMethod} onClick={() => setStep(3)}>
+                <Button variant="brown" className="self-start" disabled={!paymentReady} onClick={() => setStep(3)}>
                   Review order
                 </Button>
               </div>
@@ -441,7 +417,7 @@ export default function Checkout() {
                   </div>
                   <div>
                     <dt className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Payment</dt>
-                    <dd className="mt-1 text-cocoa-900">{paymentMethod === "cod" ? "Cash on Delivery" : "Online (Razorpay)"}</dd>
+                    <dd className="mt-1 text-cocoa-900">Online (Razorpay)</dd>
                   </div>
                 </dl>
                 {placeError && (
@@ -470,19 +446,6 @@ export default function Checkout() {
         </div>
         <Summary quote={quote} cart={cart} />
       </div>
-
-      <Dialog
-        open={Boolean(codOrder)}
-        onClose={() => {
-          toast({ message: "Your order is saved but not confirmed yet. Confirm it from My orders within 20 minutes.", tone: "info" });
-          setFinished(true);
-          navigate(`/account/orders/${codOrder.order.orderNumber}`, { replace: true });
-        }}
-        title="Confirm your order"
-        className="max-w-md"
-      >
-        {codOrder && <CodConfirm orderNumber={codOrder.order.orderNumber} sentTo={codOrder.next.sentTo} onConfirmed={(order) => done(order.orderNumber)} />}
-      </Dialog>
     </div>
   );
 }

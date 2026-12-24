@@ -35,12 +35,12 @@ export default function Faq() {
 
   return (
     <>
-      <Seo title="Frequently Asked Questions" description="Answers about the Manushyam ritual, ingredients, orders, Cash on Delivery and returns." path="/faq" jsonLd={jsonLd} />
+      <Seo title="Frequently Asked Questions" description="Answers about the Manushyam ritual, ingredients, orders, payments and returns." path="/faq" jsonLd={jsonLd} />
 
       <section className="border-b border-sand-400 bg-[linear-gradient(180deg,#FBF3E6_0%,#F3E5CF_100%)] px-4 pb-14 pt-16 text-center">
         <span className="eyebrow">Help Centre</span>
         <h1 className="mb-3 mt-3.5 font-display text-[clamp(42px,5vw,64px)] leading-[1.05]">Frequently Asked Questions</h1>
-        <p className="mx-auto mb-[26px] max-w-[560px] text-[17px]">Everything about the ritual, ingredients, orders, COD and returns.</p>
+        <p className="mx-auto mb-[26px] max-w-[560px] text-[17px]">Everything about the ritual, ingredients, orders, payments and returns.</p>
         <form role="search" onSubmit={(e) => e.preventDefault()} className="mx-auto flex h-[54px] max-w-[560px] items-center gap-2.5 rounded-lg border border-sand-500 bg-white px-4 shadow-sm focus-within:border-gold-600 focus-within:ring-[3px] focus-within:ring-gold-500/20">
           <Search className="h-5 w-5 text-ink-500" aria-hidden="true" />
           <label htmlFor="faq-q" className="sr-only">
@@ -54,7 +54,7 @@ export default function Faq() {
               setQuery(e.target.value);
               setOpenId(undefined);
             }}
-            placeholder="Search e.g. “COD”, “results”, “refund”"
+            placeholder="Search e.g. “shipping”, “results”, “refund”"
             className="min-w-0 flex-1 bg-transparent text-base text-cocoa-900 outline-none placeholder:text-ink-500"
           />
         </form>

@@ -41,7 +41,6 @@ const schemas = {
   paymentSettingsUpdate: z
     .object({
       autoRefundOnCancel: z.boolean().optional(),
-      codEnabled: z.boolean().optional(),
     })
     .strict()
     .refine((v) => Object.keys(v).length > 0, { message: "Set at least one toggle" }),

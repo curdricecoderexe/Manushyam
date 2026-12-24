@@ -8,7 +8,6 @@ const { attachSocketServer } = require("./Sockets");
 const { logger } = require("./Utils/logger");
 const { razorpayConfigured, razorpayMode } = require("./Services/razorpay");
 const { loadIntegrationOverrides, startIntegrationSync } = require("./Services/integrations");
-const { seedIfEmpty } = require("./Services/seed");
 const { seedSettingsFromEnv: seedSecuritySettingsFromEnv } = require("./Services/security");
 
 async function start() {
@@ -16,10 +15,6 @@ async function start() {
   for (const warning of configWarnings(env)) logger.warn(warning);
   await connectDB(env.MONGODB_URI);
   await ensureIndexes();
-  if (env.SEED_ON_EMPTY) {
-    const created = await seedIfEmpty().catch((err) => logger.error({ err: err.message }, "Couldn't load the launch catalogue"));
-    if (created) logger.info({ created }, "Empty store: launch catalogue loaded");
-  }
   // One-time seed of the admin-settable security settings from env, so an upgrade keeps today's
   // customer-OTP behaviour; the admin then changes it from Admin → Security.
   await seedSecuritySettingsFromEnv(env).catch((err) => logger.warn({ err: err.message }, "Couldn't seed security settings"));
@@ -29,7 +24,7 @@ async function start() {
   await loadIntegrationOverrides({ force: true }).catch((err) => logger.error({ err: err.message }, "Couldn't load saved integration settings — using the environment"));
   startIntegrationSync();
   const server = app.listen(env.PORT, () => {
-    logger.info({ port: env.PORT, env: env.NODE_ENV, payments: razorpayConfigured(env) ? `razorpay (${razorpayMode(env)})` : "cod only" }, "Manushyam API listening");
+    logger.info({ port: env.PORT, env: env.NODE_ENV, payments: razorpayConfigured(env) ? `razorpay (${razorpayMode(env)})` : "not configured" }, "Manushyam API listening");
   });
   // Live chat + notification push share the HTTP server (path /socket.io).
   const io = attachSocketServer(server, env);

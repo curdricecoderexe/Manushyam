@@ -36,6 +36,9 @@ function adminCatalogRoutes() {
   router.patch("/products/:id/stock", ...staff, write, byId, validate({ body: schemas.stockUpdate }), ctrl.updateStock);
   router.get("/products/:id/movements", ...staff, byId, validate({ query: schemas.movementsQuery }), ctrl.listMovements);
   router.delete("/products/:id", ...admin, write, byId, ctrl.archiveProduct);
+  // Permanent delete, confirmed with a code emailed to the admin.
+  router.post("/products/:id/delete/challenge", ...admin, write, byId, ctrl.deleteProductChallenge);
+  router.delete("/products/:id/permanent", ...admin, write, byId, validate({ body: schemas.adminCode }), ctrl.deleteProduct);
   router.post("/uploads", ...staff, write, parseUpload, ctrl.upload);
 
   // Storefront CMS: admins only.

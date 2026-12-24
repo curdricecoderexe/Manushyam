@@ -21,7 +21,7 @@ function summaryHtml(order) {
   const line = (label, value, strong) => `<tr><td style="padding:4px 0;${strong ? "font-weight:bold;color:#2A1608" : ""}">${label}</td><td align="right" style="padding:4px 0;${strong ? "font-weight:bold;color:#2A1608" : ""}">${value}</td></tr>`;
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0;font-size:14px">${rows}
 ${line("Subtotal", inr(a.subtotal))}${a.discount ? line(`Discount${order.coupon?.code ? ` (${escapeHtml(order.coupon.code)})` : ""}`, `− ${inr(a.discount)}`) : ""}
-${line("Shipping", a.shipping ? inr(a.shipping) : "Free")}${a.codFee ? line("COD fee", inr(a.codFee)) : ""}${line("Total", inr(a.total), true)}</table>`;
+${line("Shipping", a.shipping ? inr(a.shipping) : "Free")}${line("Total", inr(a.total), true)}</table>`;
 }
 
 const button = (href, label) =>
@@ -45,7 +45,7 @@ function send(order, { subject, heading, lead, extraHtml = "", attachments, purp
 const greet = (order) => `Hi ${escapeHtml((order.customerName || order.address?.fullName || "there").split(" ")[0])},`;
 
 function orderConfirmed(order) {
-  const how = order.paymentMethod === "cod" ? "Your Cash on Delivery order is confirmed" : "We’ve received your payment";
+  const how = "We’ve received your payment";
   send(order, {
     purpose: "confirmed",
     subject: `Order ${order.orderNumber} confirmed`,

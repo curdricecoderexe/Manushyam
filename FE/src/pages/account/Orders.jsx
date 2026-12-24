@@ -82,7 +82,7 @@ export default function Orders() {
                       <div className="flex items-center gap-4">
                         <span className="font-serif text-xl font-bold text-brown-700">{formatPaise(o.amounts.total)}</span>
                         <Link to={`/account/orders/${o.orderNumber}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
-                          {o.status === "cod_pending_confirmation" ? "Confirm order" : "View details"}{" "}
+                          View details{" "}
                           <span className="sr-only">of order {o.orderNumber}</span>
                         </Link>
                       </div>

@@ -1,4 +1,7 @@
-const { Order } = require("../Models/Order");
+const { Order, IdempotencyKey } = require("../Models/Order");
+const { Review } = require("../Models/Review");
+const { CouponRedemption } = require("../Models/Coupon");
+const { sendAdminCode, checkAdminCode } = require("../Services/adminOtp");
 const { DeliverySettings, PincodeRule, getDeliverySettings } = require("../Models/Delivery");
 const { User } = require("../Models/User");
 const orders = require("../Services/orders");
@@ -123,6 +126,36 @@ async function refund(req, res) {
   res.json({ order: updated.toAdmin() });
 }
 
+// Deleting an order: only cancelled orders that never took money, never got an invoice and never
+// reached a courier (Order#deleteBlocker). Confirmed with a code emailed to the admin.
+async function deleteOrderChallenge(req, res) {
+  const order = await loadOrder(req.params.id);
+  const blocker = order.deleteBlocker();
+  if (blocker) throw new AppError(409, "ORDER_KEPT", blocker);
+  res.json({ ...(await sendAdminCode(req, "delete_order", { orderId: String(order._id) })), orderNumber: order.orderNumber });
+}
+
+async function deleteOrder(req, res) {
+  const order = await loadOrder(req.params.id);
+  const blocker = order.deleteBlocker();
+  if (blocker) throw new AppError(409, "ORDER_KEPT", blocker);
+  await checkAdminCode(req, "delete_order", req.body ?? {}, { orderId: String(order._id) }, "Start the delete again to get a new code.");
+  // Its coupon use was already released when it was cancelled; the record goes with the order.
+  await Promise.all([
+    Review.deleteMany({ order: order._id }),
+    IdempotencyKey.deleteMany({ order: order._id }),
+    CouponRedemption.deleteMany({ order: order._id, active: { $ne: true } }),
+  ]);
+  await Order.deleteOne({ _id: order._id });
+  audit(req, {
+    action: "order.delete",
+    resourceId: order._id,
+    before: { orderNumber: order.orderNumber, status: order.status, total: order.amounts.total, paymentMethod: order.paymentMethod, user: String(order.user), placedAt: order.createdAt },
+    summary: order.orderNumber,
+  });
+  res.json({ deleted: true, orderNumber: order.orderNumber });
+}
+
 async function invoice(req, res) {
   await sendInvoice(res, await loadOrder(req.params.id));
 }
@@ -189,13 +222,13 @@ async function deletePincodeRule(req, res) {
 
 // --- PIN rules: CSV import/export and bulk actions ---------------------------------------------
 
-const CSV_HEADER = ["pincode", "city", "state", "serviceable", "cod_available", "standard_fee_rupees", "eta_min_days", "eta_max_days", "express_available", "instant_available", "note", "active"];
+const CSV_HEADER = ["pincode", "city", "state", "serviceable", "standard_fee_rupees", "eta_min_days", "eta_max_days", "express_available", "instant_available", "note", "active"];
 const MAX_IMPORT_ROWS = 20000;
 const yesNo = (v) => (v === undefined ? "" : v ? "yes" : "no");
 
 async function exportPincodeRules(req, res) {
   const rules = await PincodeRule.find().sort({ pincode: 1 }).lean();
-  const rows = rules.map((r) => [r.pincode, r.city, r.state, yesNo(r.serviceable), yesNo(r.codAvailable), r.standardFee === undefined || r.standardFee === null ? "" : r.standardFee / 100, r.eta?.min, r.eta?.max, yesNo(r.expressAvailable), yesNo(r.instantAvailable), r.note, yesNo(r.isActive)]);
+  const rows = rules.map((r) => [r.pincode, r.city, r.state, yesNo(r.serviceable), r.standardFee === undefined || r.standardFee === null ? "" : r.standardFee / 100, r.eta?.min, r.eta?.max, yesNo(r.expressAvailable), yesNo(r.instantAvailable), r.note, yesNo(r.isActive)]);
   res.set("Content-Type", "text/csv; charset=utf-8");
   res.set("Content-Disposition", `attachment; filename="manushyam-pincode-rules-${istDay(new Date())}.csv"`);
   res.send(toCsv(CSV_HEADER, rows));
@@ -234,7 +267,6 @@ function rowToRule(get, errors, line) {
     city: get("city").trim() || undefined,
     state: matchedState,
     serviceable: parseBool(get("serviceable"), "serviceable", errors, line),
-    codAvailable: parseBool(get("cod_available"), "cod_available", errors, line),
     standardFee: parseNumber(get("standard_fee_rupees"), "standard_fee_rupees", errors, line, { paise: true }),
     eta: etaMin !== undefined && etaMax !== undefined ? { min: etaMin, max: etaMax } : undefined,
     expressAvailable: parseBool(get("express_available"), "express_available", errors, line),
@@ -333,7 +365,6 @@ async function exportOrders(req, res) {
     discount: o.amounts.discount ?? 0,
     coupon: o.coupon?.code ?? null,
     shipping: o.amounts.shipping ?? 0,
-    codFee: o.amounts.codFee ?? 0,
     total: o.amounts.total,
     refunded: o.refund?.status === "processed" ? o.refund.amount ?? 0 : 0,
     courier: o.shipment?.courier ?? null,
@@ -343,4 +374,4 @@ async function exportOrders(req, res) {
   res.json({ rows, truncated: list.length > MAX_EXPORT, limit: MAX_EXPORT });
 }
 
-module.exports = { exportPincodeRules, importPincodeRules, bulkPincodeRules, exportOrders, listOrders, getOrder, updateStatus, retryShipment, refund, refundChallenge, invoice, getDelivery, updateDelivery, listPincodeRules, createPincodeRule, updatePincodeRule, deletePincodeRule };
+module.exports = { exportPincodeRules, importPincodeRules, bulkPincodeRules, exportOrders, listOrders, getOrder, updateStatus, retryShipment, refund, refundChallenge, deleteOrderChallenge, deleteOrder, invoice, getDelivery, updateDelivery, listPincodeRules, createPincodeRule, updatePincodeRule, deletePincodeRule };

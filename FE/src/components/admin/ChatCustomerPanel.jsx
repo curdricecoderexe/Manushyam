@@ -10,7 +10,7 @@ import { api } from "../../lib/api";
 import { formatDate, formatDateTime, STATUS_LABELS, STATUS_TONES } from "../../lib/orders";
 import { formatPaise } from "../../lib/cn";
 
-const PAYMENT_LABEL = { razorpay: "Prepaid", cod: "COD" };
+const PAYMENT_LABEL = { razorpay: "Prepaid" };
 const ACCOUNT = { active: ["green", "Active"], blocked: ["red", "Blocked"], inactive: ["grey", "Deactivated"], deleted: ["grey", "Deleted"] };
 const STATUS_OPTIONS = [["", "All statuses"], ...Object.entries(STATUS_LABELS)];
 

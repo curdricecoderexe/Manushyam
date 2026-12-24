@@ -45,7 +45,7 @@ export const TESTIMONIAL = { quote: "After just a few weeks, my hair feels stron
 
 export const PRODUCT_TRUST = [
   { label: "Razorpay Secure Payments", icon: ICONS.lock },
-  { label: "COD Available", icon: ICONS.cash },
+  { label: "UPI, Cards & Net Banking", icon: ICONS.cash },
   { label: "Shiprocket Shipping", icon: ICONS.truck },
   { label: "GST Invoice Available", icon: ICONS.invoice },
 ];
@@ -114,7 +114,7 @@ export const SUPPORT_INGREDIENTS = [
 export const FAQ_TOPICS = [
   ["product", "Product & Results"],
   ["orders", "Orders & Shipping"],
-  ["payments", "Payments & COD"],
+  ["payments", "Payments"],
   ["returns", "Returns & Refunds"],
   ["account", "Account"],
 ];

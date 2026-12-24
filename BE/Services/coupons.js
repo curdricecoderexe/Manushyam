@@ -91,7 +91,7 @@ async function reserveCoupon({ code, userId, subtotal, orderId, session, now = n
   }
 }
 
-// Order paid / COD confirmed: the use becomes permanent.
+// Order paid: the use becomes permanent.
 async function confirmRedemption(redemptionId, { session } = {}) {
   await CouponRedemption.updateOne({ _id: redemptionId, status: "pending" }, { $set: { status: "confirmed" }, $unset: { expiresAt: "" } }, { session });
 }

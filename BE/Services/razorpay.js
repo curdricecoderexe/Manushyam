@@ -24,7 +24,7 @@ const retriable = (status) => status === 429 || status >= 500;
 
 async function request(method, path, body, { retry = false } = {}) {
   const env = getEnv();
-  if (!razorpayConfigured(env)) throw new AppError(503, "PAYMENTS_UNAVAILABLE", "Online payments aren’t available right now. Please choose Cash on Delivery.");
+  if (!razorpayConfigured(env)) throw new AppError(503, "PAYMENTS_UNAVAILABLE", "Online payments aren’t available right now. Please try again later.");
   const auth = Buffer.from(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`).toString("base64");
   const attempts = retry ? RETRY_DELAYS_MS.length + 1 : 1;
 

@@ -6,6 +6,10 @@ const { HeroSlide, Faq, Page, Settings, getSettings, toPublic } = require("../Mo
 const { uploadImage } = require("../Services/uploads");
 const { escapeRegex } = require("../Services/search");
 const { audit } = require("../Services/audit");
+const { Order } = require("../Models/Order");
+const { Review } = require("../Models/Review");
+const { Cart, Wishlist } = require("../Models/Cart");
+const { sendAdminCode, checkAdminCode } = require("../Services/adminOtp");
 const { AppError } = require("../Utils/AppError");
 
 // Cost price and supplier are admin-only; staff manage stock and copy but never see margins.
@@ -202,6 +206,41 @@ async function archiveProduct(req, res) {
   res.status(204).end();
 }
 
+// Permanent delete. Past orders keep their own copy of the name, price, weight and image, so they
+// stay readable; the product's reviews, stock history and cart/wishlist entries go with it.
+// Kept while an order that includes it is still open, so cancelling that order can return the stock.
+const OPEN_STATUSES = ["payment_pending", "paid", "processing", "packed", "shipped", "out_for_delivery"];
+
+async function assertDeletable(product) {
+  const open = await Order.findOne({ "items.product": product._id, status: { $in: OPEN_STATUSES } }).select("orderNumber");
+  if (open) throw new AppError(409, "PRODUCT_IN_USE", `Order ${open.orderNumber} with this product is still open. Delete the product once it’s delivered or cancelled, or archive it now.`);
+}
+
+async function deleteProductChallenge(req, res) {
+  const product = await Product.findById(req.params.id);
+  if (!product) throw AppError.notFound("Product not found");
+  await assertDeletable(product);
+  res.json({ ...(await sendAdminCode(req, "delete_product", { productId: String(product._id) })), name: product.name });
+}
+
+async function deleteProduct(req, res) {
+  const product = await Product.findById(req.params.id);
+  if (!product) throw AppError.notFound("Product not found");
+  await assertDeletable(product);
+  await checkAdminCode(req, "delete_product", req.body ?? {}, { productId: String(product._id) }, "Start the delete again to get a new code.");
+  const skus = product.variants.map((v) => v.sku);
+  await Promise.all([
+    Review.deleteMany({ product: product._id }),
+    StockMovement.deleteMany({ product: product._id }),
+    Cart.updateMany({ "items.sku": { $in: skus } }, { $pull: { items: { sku: { $in: skus } } } }),
+    Wishlist.updateMany({ products: product._id }, { $pull: { products: product._id } }),
+    Product.updateMany({ related: product._id }, { $pull: { related: product._id } }),
+  ]);
+  await Product.deleteOne({ _id: product._id });
+  audit(req, { action: "product.delete", resourceId: product._id, before: { name: product.name, slug: product.slug, status: product.status, skus }, summary: product.name });
+  res.json({ deleted: true, name: product.name });
+}
+
 // --- CMS collections (admin only) --------------------------------------------------------------
 
 function crud(Model, { sort, label, resource }) {
@@ -278,6 +317,8 @@ module.exports = {
   updateStock,
   listMovements,
   archiveProduct,
+  deleteProductChallenge,
+  deleteProduct,
   heroSlides,
   faqs,
   pages,

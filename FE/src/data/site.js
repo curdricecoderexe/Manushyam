@@ -11,7 +11,7 @@ export const NAV_ITEMS = [
 
 export const ANNOUNCEMENTS = [
   { icon: "truck", text: "Delivery across India" },
-  { icon: "cash", text: "COD Available" },
+  { icon: "cash", text: "UPI, Cards & Net Banking" },
   { icon: "lock", text: "Razorpay Secure Payments" },
   { icon: "box", text: "Shiprocket Shipping" },
 ];

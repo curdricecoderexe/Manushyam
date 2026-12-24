@@ -8,8 +8,8 @@ const customerLink = (order) => `/account/orders/${order.orderNumber}`;
 function orderConfirmed(order) {
   emails.orderConfirmed(order);
   notify(order.user, {
-    type: order.paymentMethod === "cod" ? "order" : "payment",
-    title: order.paymentMethod === "cod" ? "Order confirmed" : "Payment received — order confirmed",
+    type: "payment",
+    title: "Payment received — order confirmed",
     body: `Order ${order.orderNumber} · ${rupees(order.amounts.total)}`,
     link: customerLink(order),
   });
@@ -18,7 +18,7 @@ function orderConfirmed(order) {
   notifyStaff({
     type: "order",
     title: instant ? `Instant delivery: ${order.orderNumber}${by ? ` · deliver by ${by}` : ""}` : `New order ${order.orderNumber}`,
-    body: `${rupees(order.amounts.total)} · ${order.paymentMethod === "cod" ? "Cash on Delivery" : "Paid online"} · ${order.address?.city ?? ""}${instant ? ` ${order.address?.pincode ?? ""} · dispatch with a local rider` : ""}`,
+    body: `${rupees(order.amounts.total)} · Paid online · ${order.address?.city ?? ""}${instant ? ` ${order.address?.pincode ?? ""} · dispatch with a local rider` : ""}`,
     link: `/admin/orders?q=${order.orderNumber}`,
   });
 }

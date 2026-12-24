@@ -39,11 +39,6 @@ const integrationShape = {
     .enum(["true", "false"])
     .default("false")
     .transform((v) => v === "true"),
-  // India Post may collect cash for us (needs a COD agreement with India Post).
-  INDIAPOST_COD: z
-    .enum(["true", "false"])
-    .default("false")
-    .transform((v) => v === "true"),
   // SP = Speed Post, BP = Business Parcel.
   INDIAPOST_SERVICE: z.enum(["SP", "BP"]).default("SP"),
   // The article number range India Post allotted, e.g. EK10000000-EK10000999. Empty = type/scan each number.
@@ -115,11 +110,6 @@ const schema = z
       (v) => (v === "" ? undefined : v),
       z.string().regex(/^[A-Za-z0-9_-]{32,128}$/, "must be 32–128 letters, digits, '-' or '_'").optional()
     ),
-    // On start, load the launch catalogue (Data/catalogSeed.js) into a database that has no products yet.
-    SEED_ON_EMPTY: z
-      .enum(["true", "false"])
-      .default("true")
-      .transform((v) => v === "true"),
     // Email OTP is always required for staff/admin; this toggles it for customers.
     CUSTOMER_LOGIN_OTP: z
       .enum(["true", "false"])
@@ -144,7 +134,7 @@ const schema = z
     // Empty = BE/uploads. Point it at a folder outside the code (e.g. /var/lib/manushyam/uploads)
     // so redeploys keep the files, and back it up with the database.
     UPLOAD_DIR: z.string().optional(),
-    // Razorpay (prepaid). Leave empty to offer Cash on Delivery only.
+    // Razorpay (prepaid). Checkout can't take orders until these are set.
     RAZORPAY_KEY_ID: z
       .string()
       .regex(/^(rzp_(live|test)_[A-Za-z0-9]+)?$/, "must look like rzp_live_… or rzp_test_…")

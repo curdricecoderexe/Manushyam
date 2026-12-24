@@ -1,9 +1,7 @@
 // Customer-facing wording for order states (BE/Models/Order.js) and the progress line they map to.
 export const STATUS_LABELS = {
   payment_pending: "Awaiting payment",
-  cod_pending_confirmation: "Awaiting confirmation",
   paid: "Confirmed",
-  cod_confirmed: "Confirmed",
   processing: "Processing",
   packed: "Packed",
   shipped: "Shipped",
@@ -16,9 +14,7 @@ export const STATUS_LABELS = {
 
 export const STATUS_TONES = {
   payment_pending: "amber",
-  cod_pending_confirmation: "amber",
   paid: "blue",
-  cod_confirmed: "blue",
   processing: "blue",
   packed: "purple",
   shipped: "purple",
@@ -31,7 +27,7 @@ export const STATUS_TONES = {
 
 // The happy path shown as a timeline.
 export const TIMELINE = [
-  { key: "confirmed", label: "Order confirmed", statuses: ["paid", "cod_confirmed"] },
+  { key: "confirmed", label: "Order confirmed", statuses: ["paid"] },
   { key: "processing", label: "Processing", statuses: ["processing"] },
   { key: "packed", label: "Packed", statuses: ["packed"] },
   { key: "shipped", label: "Shipped", statuses: ["shipped"] },
@@ -39,7 +35,7 @@ export const TIMELINE = [
   { key: "delivered", label: "Delivered", statuses: ["delivered"] },
 ];
 
-const ORDER = ["paid", "cod_confirmed", "processing", "packed", "shipped", "out_for_delivery", "delivered"];
+const ORDER = ["paid", "processing", "packed", "shipped", "out_for_delivery", "delivered"];
 
 // Index of the furthest timeline step reached (from the history, so a cancelled order still shows how far it got).
 export function reachedStep(order) {

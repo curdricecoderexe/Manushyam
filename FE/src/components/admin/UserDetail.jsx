@@ -13,7 +13,7 @@ import { describeAgent } from "../../lib/security";
 import { formatPaise } from "../../lib/cn";
 import { ROLE_LABEL, ROLE_TONE, statusOf } from "../../lib/users";
 
-const PAYMENT_LABEL = { razorpay: "Prepaid", cod: "COD" };
+const PAYMENT_LABEL = { razorpay: "Prepaid" };
 const REVIEW_TONE = { published: "green", hidden: "grey" };
 const CHAT_TONE = { pending: "amber", active: "blue", closed: "grey" };
 

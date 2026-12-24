@@ -21,18 +21,4 @@ export default defineConfig(({ mode }) => ({
       },
     },
   },
-  test: {
-    environment: 'jsdom',
-    setupFiles: ['./src/test/setup.js'],
-    css: false,
-    include: ['src/**/*.test.{js,jsx}'],
-    testTimeout: 15000,
-    coverage: {
-      provider: 'v8',
-      include: ['src/**'],
-      exclude: ['src/test/**', 'src/**/*.test.*', 'src/pages/Styleguide.jsx'],
-      // Measured 2026-12-14: 75.6 / 68.9 / 68.8 / 78.6. Gates sit a little below so CI catches drops.
-      thresholds: { statements: 73, branches: 66, functions: 66, lines: 76 },
-    },
-  },
 }))

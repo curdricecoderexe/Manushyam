@@ -56,7 +56,7 @@ export function DashboardInsights() {
   const { kpis, previous, range } = sales;
   const days = range.days;
   const trend = sales.trend.map((t) => ({ key: t.key, label: day(t.key, { day: "numeric", month: "short" }), fullLabel: day(t.key, { weekday: "short", day: "numeric", month: "short" }), value: t.revenue, orders: t.orders }));
-  const paymentName = { razorpay: "Online (Razorpay)", cod: "Cash on Delivery" };
+  const paymentName = { razorpay: "Online (Razorpay)" };
   const stateTotal = insights.states.reduce((s, r) => s + r.revenue, 0);
   const productTotal = sales.topProducts.reduce((s, r) => s + r.revenue, 0);
 
@@ -99,7 +99,7 @@ export function DashboardInsights() {
       <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
         <Panel>
           <div className="p-5">
-            <Donut title="Payment mix" subtitle="Revenue by payment method" format={compactPaise} parts={["razorpay", "cod"].map((m) => ({ name: paymentName[m], value: sales.payments.find((p) => p.method === m)?.revenue ?? 0 }))} />
+            <Donut title="Payment mix" subtitle="Revenue by payment method" format={compactPaise} parts={["razorpay"].map((m) => ({ name: paymentName[m], value: sales.payments.find((p) => p.method === m)?.revenue ?? 0 }))} />
           </div>
         </Panel>
         <Panel>
@@ -122,7 +122,7 @@ export function DashboardInsights() {
         </Panel>
         <Panel>
           <div className="p-5">
-            <RateMeter title="Return to origin (RTO)" subtitle="Of parcels that reached an outcome" rate={sales.rto.rate} detail={`${sales.rto.rto} RTO (${sales.rto.codRto} COD) · ${sales.rto.delivered} delivered`} />
+            <RateMeter title="Return to origin (RTO)" subtitle="Of parcels that reached an outcome" rate={sales.rto.rate} detail={`${sales.rto.rto} RTO · ${sales.rto.delivered} delivered`} />
           </div>
         </Panel>
       </div>

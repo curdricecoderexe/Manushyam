@@ -4,7 +4,7 @@ const paise = { type: Number, min: 0, max: 500000, validate: { validator: Number
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const eta = { _id: false, min: { type: Number, min: 0, max: 30 }, max: { type: Number, min: 0, max: 30 } };
 
-// One document (`_id: "delivery"`) of store-wide delivery and COD rules, editable by admins.
+// One document (`_id: "delivery"`) of store-wide delivery rules, editable by admins.
 const deliverySettingsSchema = new mongoose.Schema(
   {
     _id: { type: String, default: "delivery" },
@@ -22,11 +22,9 @@ const deliverySettingsSchema = new mongoose.Schema(
       opensAt: { type: String, match: HHMM },
       cutoffAt: { type: String, match: HHMM },
       days: { type: [{ type: Number, min: 0, max: 6 }], default: undefined },
-      codAvailable: Boolean,
       maxOrder: { ...paise, max: 10_000_000 },
       maxWeightGrams: { type: Number, min: 0, max: 100000 },
     },
-    cod: { _id: false, enabled: Boolean, fee: paise, maxOrder: { ...paise, max: 10_000_000 } },
     minOrder: { ...paise, max: 10_000_000 },
     // Deliver to PIN codes without an explicit rule (Shiprocket still has to cover them when configured).
     serviceByDefault: Boolean,
@@ -41,7 +39,6 @@ const pincodeRuleSchema = new mongoose.Schema(
     city: { type: String, trim: true, maxlength: 60 },
     state: { type: String, trim: true, maxlength: 60 },
     serviceable: { type: Boolean, default: true },
-    codAvailable: { type: Boolean, default: true },
     standardFee: paise, // empty = use the store-wide fee
     eta,
     expressAvailable: { type: Boolean, default: true },
@@ -67,8 +64,7 @@ const DELIVERY_DEFAULTS = {
   freeShippingThreshold: 0,
   express: { enabled: false, fee: 9900, eta: { min: 1, max: 3 } },
   // Mon–Sat, 9 AM to 6 PM; 0 = no order-value / weight limit.
-  instant: { enabled: false, fee: 14900, etaHours: { min: 2, max: 4 }, opensAt: "09:00", cutoffAt: "18:00", days: [1, 2, 3, 4, 5, 6], codAvailable: true, maxOrder: 0, maxWeightGrams: 0 },
-  cod: { enabled: true, fee: 0, maxOrder: 500000 },
+  instant: { enabled: false, fee: 14900, etaHours: { min: 2, max: 4 }, opensAt: "09:00", cutoffAt: "18:00", days: [1, 2, 3, 4, 5, 6], maxOrder: 0, maxWeightGrams: 0 },
   minOrder: 0,
   serviceByDefault: true,
 };
@@ -78,7 +74,8 @@ async function getDeliverySettings() {
   const { _id, __v, createdAt, updatedAt, ...rest } = doc ?? {};
   const merged = { ...DELIVERY_DEFAULTS };
   for (const [k, v] of Object.entries(rest)) {
-    if (v === undefined || v === null) continue;
+    // Fields no longer in the schema (e.g. the retired Cash on Delivery settings) are ignored.
+    if (v === undefined || v === null || !(k in DELIVERY_DEFAULTS)) continue;
     merged[k] = typeof v === "object" && !Array.isArray(v) ? { ...DELIVERY_DEFAULTS[k], ...v } : v;
   }
   return merged;

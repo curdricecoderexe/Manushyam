@@ -87,16 +87,6 @@ async function resumePayment(req, res) {
   res.json(await orders.resumePayment(await loadOwnOrder(req)));
 }
 
-async function confirmCod(req, res) {
-  const order = await orders.confirmCod(await loadOwnOrder(req), req.body.code);
-  res.json({ order: order.toCustomer() });
-}
-
-async function resendCod(req, res) {
-  const challengeId = await orders.resendCodCode(await loadOwnOrder(req));
-  res.json({ challengeId });
-}
-
 async function cancelOrder(req, res) {
   const order = await loadOwnOrder(req);
   if (!CUSTOMER_CANCELLABLE.includes(order.status)) {
@@ -129,4 +119,4 @@ async function trackOrder(req, res) {
   res.json({ order: order.toTracking() });
 }
 
-module.exports = { checkDelivery, quote, placeOrder, listOrders, getOrder, verifyPayment, abandonPayment, claimPayment, resumePayment, confirmCod, resendCod, cancelOrder, downloadInvoice, trackOrder, sendInvoice };
+module.exports = { checkDelivery, quote, placeOrder, listOrders, getOrder, verifyPayment, abandonPayment, claimPayment, resumePayment, cancelOrder, downloadInvoice, trackOrder, sendInvoice };

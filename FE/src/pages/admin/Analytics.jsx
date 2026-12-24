@@ -96,7 +96,7 @@ export default function Analytics() {
               <StatTile label="Average order value" value={formatPaise(k.aov)} hint={<Change now={k.aov} before={p.aov} days={days} />} />
             </li>
             <li>
-              <StatTile label="RTO rate" value={pct(data.rto.rate)} hint={`${data.rto.rto} returned of ${data.rto.rto + data.rto.delivered} completed · ${data.rto.codRto} COD`} />
+              <StatTile label="RTO rate" value={pct(data.rto.rate)} hint={`${data.rto.rto} returned of ${data.rto.rto + data.rto.delivered} completed`} />
             </li>
           </ul>
           <p className="-mt-2 text-xs text-ink-500">
@@ -135,7 +135,7 @@ export default function Analytics() {
             <Panel title="Payment method">
               <ul className="flex flex-col gap-4 p-5">
                 {data.payments.map((x) => (
-                  <ShareRow key={x.method} name={x.method === "cod" ? "Cash on Delivery" : "Prepaid (Razorpay)"} value={x.revenue} total={payTotal} detail={`${x.orders} orders · average ${formatPaise(x.aov)}`} />
+                  <ShareRow key={x.method} name="Prepaid (Razorpay)" value={x.revenue} total={payTotal} detail={`${x.orders} orders · average ${formatPaise(x.aov)}`} />
                 ))}
               </ul>
             </Panel>

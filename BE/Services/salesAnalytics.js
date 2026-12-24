@@ -36,7 +36,7 @@ function resolveRange({ from, to } = {}) {
   };
 }
 
-// Confirmed = given a GST invoice number (paid, or COD confirmed by the customer).
+// Confirmed = given a GST invoice number (paid).
 const confirmedIn = (since, until) => ({ invoiceNumber: { $exists: true }, createdAt: { $gte: since, $lt: until } });
 const isKept = { $not: [{ $in: ["$status", CLOSED] }] };
 // Partial refunds keep the order's status, so they are subtracted from revenue separately.
@@ -118,7 +118,7 @@ async function paymentMix(range) {
     { $match: confirmedIn(range.since, range.until) },
     { $group: { _id: "$paymentMethod", orders: { $sum: 1 }, kept: { $sum: { $cond: [isKept, 1, 0] } }, revenue: { $sum: keptNet } } },
   ]);
-  return ["razorpay", "cod"].map((method) => {
+  return ["razorpay"].map((method) => {
     const r = rows.find((x) => x._id === method);
     return { method, orders: r?.orders ?? 0, revenue: r?.revenue ?? 0, aov: r?.kept ? Math.round(r.revenue / r.kept) : 0 };
   });
@@ -133,13 +133,12 @@ async function rtoRate(range) {
         _id: null,
         delivered: { $sum: { $cond: [{ $in: ["delivered", { $ifNull: ["$history.status", []] }] }, 1, 0] } },
         rto: { $sum: { $cond: [{ $or: [{ $eq: ["$status", "rto"] }, { $in: ["rto", { $ifNull: ["$history.status", []] }] }] }, 1, 0] } },
-        codRto: { $sum: { $cond: [{ $and: [{ $eq: ["$paymentMethod", "cod"] }, { $or: [{ $eq: ["$status", "rto"] }, { $in: ["rto", { $ifNull: ["$history.status", []] }] }] }] }, 1, 0] } },
       },
     },
   ]);
   const delivered = r?.delivered ?? 0;
   const rto = r?.rto ?? 0;
-  return { delivered, rto, codRto: r?.codRto ?? 0, rate: delivered + rto ? rto / (delivered + rto) : 0 };
+  return { delivered, rto, rate: delivered + rto ? rto / (delivered + rto) : 0 };
 }
 
 async function salesReport(query) {

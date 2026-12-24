@@ -187,6 +187,8 @@ const settings = z
   .strict();
 
 const schemas = {
+  // The emailed code that confirms a permanent delete (Services/adminOtp.js).
+  adminCode: z.object({ challengeId: z.string().uuid(), code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code") }).strict(),
   listQuery: z
     .object({
       q: text(80).optional(),

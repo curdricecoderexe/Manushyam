@@ -13,7 +13,7 @@ import { downloadCsv, downloadExcel, today } from "../../lib/exporters";
 import { STATUS_LABELS, STATUS_TONES, TIMELINE, formatDate, formatDateTime, reachedStep } from "../../lib/orders";
 
 // Customers see both as "Confirmed"; staff filtering needs to tell them apart.
-const FILTER_LABELS = { paid: "Confirmed · prepaid", cod_confirmed: "Confirmed · COD" };
+const FILTER_LABELS = { paid: "Confirmed" };
 import { cn, formatPaise } from "../../lib/cn";
 import { ShiprocketPanel } from "../../components/admin/ShiprocketPanel";
 import { IndiaPostPanel } from "../../components/admin/IndiaPostPanel";
@@ -22,17 +22,16 @@ import { PaymentPanel } from "../../components/admin/PaymentPanel";
 // Mirrors BE/Services/orderState.js (the server is the authority and rejects anything else).
 const NEXT = {
   paid: ["processing", "packed"],
-  cod_confirmed: ["processing", "packed"],
   processing: ["packed"],
   // Local riders (instant delivery) can go straight out for delivery; shown only for those orders.
   packed: ["shipped", "out_for_delivery", "rto"],
   shipped: ["out_for_delivery", "delivered", "rto"],
   out_for_delivery: ["delivered", "rto"],
 };
-const CANCELLABLE = ["payment_pending", "cod_pending_confirmation", "paid", "cod_confirmed", "processing", "packed"];
+const CANCELLABLE = ["payment_pending", "paid", "processing", "packed"];
 const ACTION_LABELS = { processing: "Start processing", packed: "Mark as packed", shipped: "Mark as shipped", out_for_delivery: "Out for delivery", delivered: "Mark as delivered", rto: "Returned to origin (RTO)" };
-const STATUS_ORDER = ["paid", "cod_confirmed", "processing", "packed", "shipped", "out_for_delivery", "delivered", "payment_pending", "cod_pending_confirmation", "cancelled", "rto", "refunded"];
-const PAYMENT = { razorpay: "Prepaid", cod: "COD" };
+const STATUS_ORDER = ["paid", "processing", "packed", "shipped", "out_for_delivery", "delivered", "payment_pending", "cancelled", "rto", "refunded"];
+const PAYMENT = { razorpay: "Prepaid" };
 
 const mapsUrl = (a) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([a.line1, a.line2, a.landmark, a.city, a.state, a.pincode].filter(Boolean).join(", "))}`;
 
@@ -84,7 +83,7 @@ const timeOf = (at) => (at ? new Date(at).toLocaleTimeString("en-IN", { hour: "n
 
 function InstantBadge({ order }) {
   if (order.delivery?.method !== "instant") return null;
-  const open = ["paid", "cod_confirmed", "processing", "packed"].includes(order.status);
+  const open = ["paid", "processing", "packed"].includes(order.status);
   const late = open && order.delivery.promisedBy && new Date(order.delivery.promisedBy) < new Date();
   return (
     <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", late ? "bg-danger-50 text-danger-600" : "bg-gold-50 text-gold-700")}>
@@ -94,10 +93,8 @@ function InstantBadge({ order }) {
 }
 
 function RefundForm({ order, onDone }) {
-  const cod = order.paymentMethod === "cod";
   const [amount, setAmount] = useState(String(order.amounts.total / 100));
   const [note, setNote] = useState("");
-  const [reference, setReference] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [challenge, setChallenge] = useState(null);
@@ -128,12 +125,11 @@ function RefundForm({ order, onDone }) {
         body: {
           amount: challenge.amount,
           ...(note ? { note } : {}),
-          ...(reference ? { reference } : {}),
           challengeId: challenge.challengeId,
           code,
         },
       });
-      onDone(updated, cod ? "Refund recorded." : "Refund started with Razorpay.");
+      onDone(updated, "Refund started with Razorpay.");
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -168,7 +164,7 @@ function RefundForm({ order, onDone }) {
         )}
         <div className="flex gap-2">
           <Button type="submit" size="sm" variant="danger" disabled={busy || code.length !== 6}>
-            {cod ? "Confirm refund" : "Confirm & refund via Razorpay"}
+            Confirm & refund via Razorpay
           </Button>
           <Button
             type="button"
@@ -191,7 +187,6 @@ function RefundForm({ order, onDone }) {
     <form onSubmit={requestCode} className="flex flex-col gap-3 rounded-md border border-sand-400 bg-cream-50 p-3" aria-label="Refund">
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Amount (₹)" type="number" min="1" step="0.01" max={order.amounts.total / 100} value={amount} onChange={(e) => setAmount(e.target.value)} />
-        {cod && <Field label="Bank / UPI reference" required value={reference} onChange={(e) => setReference(e.target.value)} hint="COD refunds are paid manually" />}
       </div>
       <Field label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
       {error && (
@@ -201,7 +196,7 @@ function RefundForm({ order, onDone }) {
       )}
       <p className="text-xs text-ink-500">For your protection, we'll email you a 6-digit code to confirm this refund.</p>
       <Button type="submit" size="sm" variant="danger" disabled={busy}>
-        {cod ? "Email a code to continue" : "Email a code to continue"}
+        Email a code to continue
       </Button>
     </form>
   );
@@ -499,7 +494,7 @@ function OrderPanel({ orderId, onChanged }) {
   const partner = onIndiaPost ? "india_post" : onLocal ? "local" : choosePartner ? partnerChoice || suggested : fallback;
   const books = partner !== "manual" && partner !== "local";
   const packBody = { ...(books && boxId && !onIndiaPost ? { boxId } : {}), ...(choosePartner ? { partner, ...(partner === "india_post" && articleNumber.trim() ? { articleNumber } : {}) } : {}) };
-  const refundable = isAdmin && ["cancelled", "delivered", "rto"].includes(order.status) && !["pending", "processed"].includes(order.refund?.status) && (order.paymentMethod === "cod" ? order.status === "delivered" : Boolean(order.payment?.capturedAt));
+  const refundable = isAdmin && ["cancelled", "delivered", "rto"].includes(order.status) && !["pending", "processed"].includes(order.refund?.status) && Boolean(order.payment?.capturedAt);
 
   const itemCount = order.items.reduce((n, i) => n + i.qty, 0);
   const deliveryValue = s.courier || (instant ? "Instant" : order.delivery?.method === "express" ? "Express" : "Standard");
@@ -533,7 +528,7 @@ function OrderPanel({ orderId, onChanged }) {
         <InfoTile icon={<Truck className="h-4 w-4" />} label="Delivery" value={deliveryValue} />
       </div>
 
-      {instant && ["paid", "cod_confirmed", "processing", "packed"].includes(order.status) && (
+      {instant && ["paid", "processing", "packed"].includes(order.status) && (
         <p role="status" className="mx-5 rounded-md border border-gold-300 bg-gold-50 px-3 py-2">
           Instant delivery{order.delivery.promisedBy ? ` — promised by ${timeOf(order.delivery.promisedBy)} today` : ""}. Pack it and hand it to a local rider (or pick another courier below).
         </p>
@@ -555,7 +550,6 @@ function OrderPanel({ orderId, onChanged }) {
         <p className="mx-5 rounded-md bg-gold-50 px-3 py-2">
           Refund {order.refund.status}
           {order.refund.amount ? ` · ${formatPaise(order.refund.amount)}` : ""}
-          {order.refund.reference ? ` · ref ${order.refund.reference}` : ""}
         </p>
       )}
 
@@ -675,12 +669,6 @@ function OrderPanel({ orderId, onChanged }) {
             )}
             <dt className="text-ink-500">Shipping</dt>
             <dd className="tabular-nums">{a.shipping ? formatPaise(a.shipping) : "Free"}</dd>
-            {a.codFee > 0 && (
-              <>
-                <dt className="text-ink-500">COD fee</dt>
-                <dd className="tabular-nums">{formatPaise(a.codFee)}</dd>
-              </>
-            )}
             <dt className="mt-1 border-t border-sand-400 pt-1 font-semibold text-cocoa-900">Total</dt>
             <dd className="mt-1 border-t border-sand-400 pt-1 font-semibold tabular-nums text-cocoa-900">{formatPaise(a.total)}</dd>
           </dl>
@@ -757,7 +745,6 @@ const EXPORT_COLUMNS = [
   { header: "Discount (₹)", value: (r) => rupees(r.discount), type: Number, format: "#,##0.00", width: 12 },
   { header: "Coupon", value: (r) => r.coupon, width: 12 },
   { header: "Shipping (₹)", value: (r) => rupees(r.shipping), type: Number, format: "#,##0.00", width: 12 },
-  { header: "COD fee (₹)", value: (r) => rupees(r.codFee), type: Number, format: "#,##0.00", width: 11 },
   { header: "Total (₹)", value: (r) => rupees(r.total), type: Number, format: "#,##0.00", width: 12 },
   { header: "Refunded (₹)", value: (r) => rupees(r.refunded), type: Number, format: "#,##0.00", width: 12 },
   { header: "Courier", value: (r) => r.courier, width: 14 },
@@ -898,7 +885,6 @@ export default function Orders() {
           <select value={payment} onChange={(e) => setParam("payment", e.target.value)} className="h-11 w-full rounded-md border border-sand-400 bg-white px-3 text-sm sm:min-w-[160px]">
             <option value="">All</option>
             <option value="razorpay">Prepaid</option>
-            <option value="cod">Cash on Delivery</option>
           </select>
         </label>
         <label className="flex min-w-[140px] flex-1 flex-col gap-1.5 text-xs font-medium text-ink-700 sm:flex-none">

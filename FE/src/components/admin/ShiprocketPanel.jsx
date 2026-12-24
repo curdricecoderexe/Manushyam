@@ -10,7 +10,7 @@ import { safeHref } from "../../lib/url";
 const kg = (g) => (g === null || g === undefined ? "—" : `${(g / 1000).toLocaleString("en-IN", { maximumFractionDigits: 2 })} kg`);
 const boxDims = (b) => `${b.lengthCm} × ${b.breadthCm} × ${b.heightCm} cm`;
 
-const BEFORE_PICKUP = ["paid", "cod_confirmed", "processing", "packed"];
+const BEFORE_PICKUP = ["paid", "processing", "packed"];
 const IN_TRANSIT = ["shipped", "out_for_delivery"];
 const LOG_LABELS = {
   push: "Pushed to Shiprocket",
@@ -140,11 +140,11 @@ function CourierPicker({ orderId, onAssign, busy }) {
   }, [orderId]);
   if (error) return <p className="text-xs text-danger-600">{error}</p>;
   if (!data) return <Skeleton className="h-24" />;
-  if (!data.couriers.length) return <p className="text-xs text-danger-600">No courier serves PIN {data.pincode}{data.cod ? " with Cash on Delivery" : ""}.</p>;
+  if (!data.couriers.length) return <p className="text-xs text-danger-600">No courier serves PIN {data.pincode}.</p>;
   return (
     <div className="rounded-md border border-sand-400 bg-white">
       <p className="border-b border-sand-400/70 px-3 py-2 text-[11px] text-ink-500">
-        Couriers for PIN {data.pincode} · {kg(data.weightGrams)} · {data.cod ? "COD" : "Prepaid"} · cheapest first
+        Couriers for PIN {data.pincode} · {kg(data.weightGrams)} · cheapest first
       </p>
       <ul aria-label={`Couriers for PIN ${data.pincode}`} className="divide-y divide-sand-400/60">
         {data.couriers.map((c) => (
@@ -157,7 +157,6 @@ function CourierPicker({ orderId, onAssign, busy }) {
               <span className="text-ink-500">
                 {c.etaDays ? `${c.etaDays} days` : (c.etd ?? "ETA —")}
                 {c.rating !== null ? ` · rated ${c.rating}` : ""}
-                {c.cod ? " · COD" : ""}
               </span>
             </span>
             <span className="text-sm font-semibold tabular-nums text-cocoa-900">{formatPaise(c.rate)}</span>

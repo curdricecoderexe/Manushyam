@@ -11,7 +11,7 @@ const { istStamp, mobile } = require("./shiprocket");
 //   - contract customers upload a booking manifest (XML) and download a "latest event" (LE) file for tracking;
 //   - the tariff API quotes postage.
 // The data exchange needs a contract and a whitelisted server IP. Without INDIAPOST_CUSTOMER_ID everything
-// else (article numbers, labels, COD marking) still works and staff move the order's status by hand.
+// else (article numbers, labels) still works and staff move the order's status by hand.
 
 const COURIER = "India Post";
 const TIMEOUT_MS = 20000;
@@ -25,7 +25,7 @@ const isIndiaPost = (shipment) => shipment?.partner === "india_post";
 const isActive = (shipment) => isIndiaPost(shipment) && Boolean(shipment.awb) && !shipment.cancelledAt;
 
 function indiaPostStatus(env = getEnv()) {
-  return { enabled: indiaPostEnabled(env), api: indiaPostApiConfigured(env), series: Boolean(env.INDIAPOST_SERIES), cod: Boolean(env.INDIAPOST_COD), service: SERVICE_NAMES[env.INDIAPOST_SERVICE] };
+  return { enabled: indiaPostEnabled(env), api: indiaPostApiConfigured(env), series: Boolean(env.INDIAPOST_SERIES), service: SERVICE_NAMES[env.INDIAPOST_SERVICE] };
 }
 
 // --- Article numbers -------------------------------------------------------------------------------
@@ -53,7 +53,6 @@ async function assertBookable(order, articleNumber) {
   const s = order.shipment ?? {};
   if (!s.cancelledAt && (s.shipmentId || (s.awb && !isIndiaPost(s)))) throw new AppError(409, "OTHER_COURIER", "Another courier is already booked for this order. Cancel that booking first.");
   if (isActive(s)) return;
-  if (order.paymentMethod === "cod" && !env.INDIAPOST_COD) throw new AppError(409, "INDIAPOST_NO_COD", "India Post isn’t set up to collect cash (INDIAPOST_COD). Ship this COD order with another courier.");
   if (articleNumber) {
     if (!validArticleNumber(articleNumber)) throw AppError.badRequest("That isn’t a valid India Post article number. Check it against the barcode, e.g. EK123456785IN.", [{ path: "articleNumber", message: "Check the number" }]);
     if (await used(articleNumber)) throw new AppError(409, "ARTICLE_NUMBER_USED", "That article number is already on another shipment.", [{ path: "articleNumber", message: "Already used" }]);
@@ -91,7 +90,6 @@ const xml = (v, max) => [...String(v ?? "").replace(/[\u0000-\u001F\u007F]+/g, "
 function bookingXml(order) {
   const a = order.address;
   const s = order.shipment;
-  const cod = order.paymentMethod === "cod";
   return `<?xml version="1.0" encoding="UTF-8"?>
 <BookingManifest>
 <manifestDetail>
@@ -108,10 +106,10 @@ function bookingXml(order) {
 <shipmentPackageInfo>
 <articleNumber>${xml(s.awb, 13)}</articleNumber>
 <referenceNumber>${xml(order.orderNumber, 50)}</referenceNumber>
-<ShipmentMethodOfPayment>${cod ? "COD" : "CONTRACT"}</ShipmentMethodOfPayment>
+<ShipmentMethodOfPayment>CONTRACT</ShipmentMethodOfPayment>
 <CashOnDeliveryCharge>
 <chargeOrAllowance>CHARGE</chargeOrAllowance>
-<monetaryAmount currencyISOCode="INR">${cod ? (order.amounts.total / 100).toFixed(2) : "0.00"}</monetaryAmount>
+<monetaryAmount currencyISOCode="INR">0.00</monetaryAmount>
 </CashOnDeliveryCharge>
 <shipmentPackageActualGrossWeight>
 <weightValue unitOfMeasure="KG">${(Math.max(1, s.weightGrams ?? 0) / 1000).toFixed(3)}</weightValue>

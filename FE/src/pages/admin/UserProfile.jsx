@@ -14,7 +14,7 @@ import { SEVERITY_TONE, eventLabel } from "../../lib/security";
 import { ROLE_LABEL, ROLE_TONE, statusOf } from "../../lib/users";
 import { cn, formatPaise } from "../../lib/cn";
 
-const PAYMENT_LABEL = { razorpay: "Prepaid", cod: "Cash on Delivery" };
+const PAYMENT_LABEL = { razorpay: "Prepaid" };
 const REFUND_TONE = { processed: "green", pending: "amber", requested: "amber", failed: "red" };
 
 const SECTIONS = [
@@ -279,7 +279,6 @@ function Insights({ insights }) {
                 <span className="flex flex-wrap items-center gap-2 text-xs text-ink-700">
                   <StatusPill tone={REFUND_TONE[r.status] ?? "grey"}>{r.status}</StatusPill>
                   {r.amount ? formatPaise(r.amount) : "—"} of {formatPaise(r.orderTotal)}
-                  {r.reference ? ` · ref ${r.reference}` : ""}
                   {r.processedAt ? ` · ${formatDate(r.processedAt)}` : ""}
                 </span>
               </li>
@@ -348,7 +347,7 @@ function OrderHistory({ userId, total }) {
                   <span className="min-w-0 flex-1 basis-[calc(100%-7rem)] sm:basis-auto">
                     <span className="block font-mono text-xs font-semibold text-cocoa-900">{o.orderNumber}</span>
                     <span className="block truncate text-xs text-ink-500">
-                      {formatDateTime(o.createdAt)} · {units} item{units === 1 ? "" : "s"} · {o.paymentMethod === "cod" ? "COD" : "Prepaid"}
+                      {formatDateTime(o.createdAt)} · {units} item{units === 1 ? "" : "s"} · Prepaid
                       {o.shipTo ? ` · ${o.shipTo}` : ""}
                     </span>
                   </span>

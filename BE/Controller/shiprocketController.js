@@ -10,7 +10,7 @@ const { AppError } = require("../Utils/AppError");
 // Every Shiprocket action available from the admin order panel. Each one is recorded in
 // order.shipment.log (success or the provider's error), so the team can see what was done and why it failed.
 
-const BEFORE_PICKUP = ["paid", "cod_confirmed", "processing", "packed"];
+const BEFORE_PICKUP = ["paid", "processing", "packed"];
 const IN_TRANSIT = ["shipped", "out_for_delivery"];
 
 // Fields cleared when a cancelled Shiprocket order is pushed again (the log and tracking history stay).
@@ -103,9 +103,9 @@ async function couriers(req, res) {
   const order = await loadForward(req.params.id);
   const s = order.shipment ?? {};
   const packaging = s.weightGrams ? { weightGrams: Math.max(s.weightGrams, s.volumetricWeightGrams ?? 0), box: s.box } : await packagingFor(order.items);
-  const list = await sr.courierRates({ pincode: order.address.pincode, weightGrams: packaging.weightGrams, cod: order.paymentMethod === "cod", declaredValuePaise: order.amounts.total, box: packaging.box });
+  const list = await sr.courierRates({ pincode: order.address.pincode, weightGrams: packaging.weightGrams, declaredValuePaise: order.amounts.total, box: packaging.box });
   res.set("Cache-Control", "no-store");
-  res.json({ couriers: list, weightGrams: packaging.weightGrams, cod: order.paymentMethod === "cod", pincode: order.address.pincode });
+  res.json({ couriers: list, weightGrams: packaging.weightGrams, pincode: order.address.pincode });
 }
 
 async function assignAwb(req, res) {

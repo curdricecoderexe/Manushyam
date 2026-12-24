@@ -15,7 +15,7 @@ function idempotencyKey(req, res, next) {
   }
 }
 
-function orderRoutes(env) {
+function orderRoutes() {
   const router = express.Router();
   const auth = requireAuth;
   const write = limiters.write();
@@ -39,8 +39,6 @@ function orderRoutes(env) {
   router.post("/orders/:orderNumber/payment/claim", auth, claimLimit, byNumber, validate({ body: schemas.claimPayment }), ctrl.claimPayment);
   router.post("/orders/:orderNumber/payment/resume", auth, write, byNumber, ctrl.resumePayment);
   router.post("/orders/:orderNumber/payment/abandon", auth, write, byNumber, ctrl.abandonPayment);
-  router.post("/orders/:orderNumber/cod/confirm", auth, limiters.otp(env.OTP_RATE_MAX), byNumber, validate({ body: schemas.codConfirm }), ctrl.confirmCod);
-  router.post("/orders/:orderNumber/cod/resend", auth, limiters.otp(env.OTP_RATE_MAX), byNumber, ctrl.resendCod);
   router.post("/orders/:orderNumber/cancel", auth, write, byNumber, validate({ body: schemas.cancel }), ctrl.cancelOrder);
 
   return router;

@@ -122,7 +122,7 @@ function createApp(env) {
   app.use("/api/admin/security", securityRoutes());
   app.use("/api/admin", adminCatalogRoutes());
   app.use("/api", cartRoutes());
-  app.use("/api", orderRoutes(env));
+  app.use("/api", orderRoutes());
   app.use("/api/admin", adminOrderRoutes());
   app.use("/api/admin", adminPaymentRoutes());
   app.use("/api/cron", cronRoutes());

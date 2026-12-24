@@ -31,12 +31,8 @@ function SettingsForm({ settings, shiprocket, indiaPost, onSaved }) {
     instantOpens: settings.instant?.opensAt ?? "09:00",
     instantCutoff: settings.instant?.cutoffAt ?? "18:00",
     instantDays: settings.instant?.days ?? [1, 2, 3, 4, 5, 6],
-    instantCod: settings.instant?.codAvailable ?? true,
     instantMaxOrder: paiseToRupees(settings.instant?.maxOrder ?? 0),
     instantMaxKg: settings.instant?.maxWeightGrams ? String(settings.instant.maxWeightGrams / 1000) : "0",
-    codEnabled: settings.cod.enabled,
-    codFee: paiseToRupees(settings.cod.fee),
-    codMax: paiseToRupees(settings.cod.maxOrder),
     minOrder: paiseToRupees(settings.minOrder),
     serviceByDefault: settings.serviceByDefault,
   }));
@@ -63,11 +59,9 @@ function SettingsForm({ settings, shiprocket, indiaPost, onSaved }) {
             opensAt: v.instantOpens,
             cutoffAt: v.instantCutoff,
             days: [...v.instantDays].sort(),
-            codAvailable: v.instantCod,
             maxOrder: rupeesToPaise(v.instantMaxOrder) ?? 0,
             maxWeightGrams: Math.round(Number(v.instantMaxKg || 0) * 1000),
           },
-          cod: { enabled: v.codEnabled, fee: rupeesToPaise(v.codFee) ?? 0, maxOrder: rupeesToPaise(v.codMax) ?? 0 },
           minOrder: rupeesToPaise(v.minOrder) ?? 0,
           serviceByDefault: v.serviceByDefault,
         },
@@ -121,13 +115,6 @@ function SettingsForm({ settings, shiprocket, indiaPost, onSaved }) {
               <Checkbox key={d} label={d} checked={v.instantDays.includes(i)} onChange={(on) => setV((s) => ({ ...s, instantDays: on ? [...new Set([...s.instantDays, i])] : s.instantDays.filter((x) => x !== i) }))} />
             ))}
           </fieldset>
-          <Toggle checked={v.instantCod} onChange={set("instantCod")} label="Allow Cash on Delivery for instant orders" />
-        </div>
-      </Panel>
-      <Panel title="Cash on Delivery" actions={<Toggle checked={v.codEnabled} onChange={set("codEnabled")} label="Offer COD" />}>
-        <div className="grid gap-4 p-5 sm:grid-cols-2">
-          <Field label="COD fee (₹)" {...num} {...bind("codFee")} />
-          <Field label="Largest COD order (₹)" {...num} {...bind("codMax")} />
         </div>
       </Panel>
       <Panel title="Orders">
@@ -144,7 +131,7 @@ function SettingsForm({ settings, shiprocket, indiaPost, onSaved }) {
   );
 }
 
-const EMPTY_RULE = { pincode: "", city: "", state: "", serviceable: true, codAvailable: true, expressAvailable: true, instantAvailable: false, standardFee: "", etaMin: "", etaMax: "", note: "", isActive: true };
+const EMPTY_RULE = { pincode: "", city: "", state: "", serviceable: true, expressAvailable: true, instantAvailable: false, standardFee: "", etaMin: "", etaMax: "", note: "", isActive: true };
 
 function RuleForm({ rule, onSaved }) {
   const [v, setV] = useState(() =>
@@ -165,7 +152,6 @@ function RuleForm({ rule, onSaved }) {
       ...(v.city.trim() ? { city: v.city.trim() } : {}),
       ...(v.state ? { state: v.state } : {}),
       serviceable: v.serviceable,
-      codAvailable: v.codAvailable,
       expressAvailable: v.expressAvailable,
       instantAvailable: v.instantAvailable,
       isActive: v.isActive,
@@ -196,7 +182,6 @@ function RuleForm({ rule, onSaved }) {
       </div>
       <div className="flex flex-wrap gap-x-6">
         <Toggle checked={v.serviceable} onChange={set("serviceable")} label="We deliver here" />
-        <Toggle checked={v.codAvailable} onChange={set("codAvailable")} label="COD available" />
         <Toggle checked={v.expressAvailable} onChange={set("expressAvailable")} label="Express available" />
         <Toggle checked={v.instantAvailable} onChange={set("instantAvailable")} label="Instant available" />
         <Toggle checked={v.isActive} onChange={set("isActive")} label="Rule active" />
@@ -287,7 +272,7 @@ function PinRules() {
           <Plus className="h-4 w-4" aria-hidden="true" /> Add rule
         </Button>
       </div>
-      <p className="text-xs text-ink-500">CSV columns: pincode, city, state, serviceable, cod_available, standard_fee_rupees, eta_min_days, eta_max_days, express_available, instant_available, note, active. Empty cells keep the current value. If any row has a problem, nothing is imported.</p>
+      <p className="text-xs text-ink-500">CSV columns: pincode, city, state, serviceable, standard_fee_rupees, eta_min_days, eta_max_days, express_available, instant_available, note, active. Empty cells keep the current value. If any row has a problem, nothing is imported.</p>
       {importErrors && (
         <div role="alert" className="rounded-md border border-danger-600/30 bg-danger-50 p-3 text-sm text-danger-600">
           <p className="font-semibold">{importErrors.message}</p>
@@ -354,7 +339,6 @@ function PinRules() {
                 <td className="text-ink-700">{[r.city, r.state].filter(Boolean).join(", ") || "—"}</td>
                 <td className="flex flex-wrap gap-1">
                   {r.serviceable ? <StatusPill tone="green">Delivers</StatusPill> : <StatusPill tone="red">No delivery</StatusPill>}
-                  {r.serviceable && !r.codAvailable && <StatusPill tone="amber">No COD</StatusPill>}
                   {r.serviceable && r.instantAvailable && <StatusPill tone="blue">Instant</StatusPill>}
                 </td>
                 <td className="tabular-nums">{r.standardFee === undefined || r.standardFee === null ? "Store" : formatPaise(r.standardFee)}</td>
@@ -399,7 +383,7 @@ export default function Delivery() {
       .catch((err) => setError(err.message));
   }, []);
   return (
-    <AdminPage title="Delivery & PIN codes" subtitle="Fees, delivery times, Cash on Delivery and per-PIN rules">
+    <AdminPage title="Delivery & PIN codes" subtitle="Fees, delivery times and per-PIN rules">
       <ErrorNote>{error}</ErrorNote>
       <Tabs
         label="Delivery sections"

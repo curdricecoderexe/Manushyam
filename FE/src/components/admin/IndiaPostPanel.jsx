@@ -7,7 +7,7 @@ import { api, downloadFile } from "../../lib/api";
 import { formatDateTime } from "../../lib/orders";
 import { formatPaise } from "../../lib/cn";
 
-const BEFORE_HANDOVER = ["paid", "cod_confirmed", "processing", "packed"];
+const BEFORE_HANDOVER = ["paid", "processing", "packed"];
 
 // India Post for one order: article number, label, postage, booking upload and tracking.
 export function IndiaPostPanel({ order, indiaPost, boxId, setBoxId, articleNumber, setArticleNumber, onOrder }) {
@@ -19,7 +19,6 @@ export function IndiaPostPanel({ order, indiaPost, boxId, setBoxId, articleNumbe
   const active = booked && !s.cancelledAt;
   const before = BEFORE_HANDOVER.includes(order.status);
   const base = `/api/admin/orders/${order.id}/indiapost`;
-  const noCod = order.paymentMethod === "cod" && !indiaPost.cod;
 
   async function run(action) {
     setBusy(true);
@@ -97,7 +96,6 @@ export function IndiaPostPanel({ order, indiaPost, boxId, setBoxId, articleNumbe
 
       {before && !booked && (
         <>
-          {noCod && <p className="text-sm text-warn-800">India Post isn’t set up to collect cash, so this COD order needs another courier.</p>}
           <BoxPicker orderId={order.id} value={boxId} onChange={setBoxId} />
           <Field
             label={indiaPost.series ? "Article number (optional)" : "Article number"}
@@ -114,7 +112,7 @@ export function IndiaPostPanel({ order, indiaPost, boxId, setBoxId, articleNumbe
 
       <div className="flex flex-wrap gap-2">
         {before && !booked && (
-          <Button size="sm" variant="outline" className="bg-white" disabled={busy || noCod} onClick={book}>
+          <Button size="sm" variant="outline" className="bg-white" disabled={busy} onClick={book}>
             <Send className="h-4 w-4" aria-hidden="true" /> Book without packing
           </Button>
         )}
