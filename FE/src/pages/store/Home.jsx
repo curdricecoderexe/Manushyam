@@ -117,8 +117,8 @@ export default function Home() {
         ) : (
           <ProductGrid products={products.slice(0, 4)} loading={catalogue.isLoading} variant="compact" rail />
         )}
-        <div className="mt-5 flex justify-center sm:hidden">
-          <Link to="/solutions" className="flex min-h-[48px] items-center gap-2 rounded-full border border-sand-500 bg-cream-50 px-6 text-sm font-semibold uppercase tracking-[0.14em] text-cocoa-900 active:scale-[.97]">
+        <div className="mt-7 flex justify-center md:mt-10">
+          <Link to="/solutions" className="flex min-h-[48px] items-center gap-2 rounded-full border border-sand-500 bg-cream-50 px-6 text-sm font-semibold uppercase tracking-[0.14em] text-cocoa-900 transition hover:border-cocoa-900 hover:bg-cream-100 active:scale-[.97]">
             View all products
             <ArrowIcon />
           </Link>

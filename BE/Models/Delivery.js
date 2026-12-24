@@ -74,7 +74,7 @@ async function getDeliverySettings() {
   const { _id, __v, createdAt, updatedAt, ...rest } = doc ?? {};
   const merged = { ...DELIVERY_DEFAULTS };
   for (const [k, v] of Object.entries(rest)) {
-    // Fields no longer in the schema (e.g. the retired Cash on Delivery settings) are ignored.
+    // Fields no longer in the schema are ignored (older deployments may still have obsolete keys here).
     if (v === undefined || v === null || !(k in DELIVERY_DEFAULTS)) continue;
     merged[k] = typeof v === "object" && !Array.isArray(v) ? { ...DELIVERY_DEFAULTS[k], ...v } : v;
   }
