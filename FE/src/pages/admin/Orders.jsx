@@ -30,7 +30,11 @@ const NEXT = {
 const CANCELLABLE = ["payment_pending", "paid", "processing", "packed"];
 const ACTION_LABELS = { processing: "Start processing", packed: "Mark as packed", shipped: "Mark as shipped", out_for_delivery: "Out for delivery", delivered: "Mark as delivered", rto: "Returned to origin (RTO)" };
 const STATUS_ORDER = ["paid", "processing", "packed", "shipped", "out_for_delivery", "delivered", "payment_pending", "cancelled", "rto", "refunded"];
-const PAYMENT = { razorpay: "Prepaid" };
+// Older or retired payment methods (e.g. cod) still render as a readable label.
+const PAYMENT = new Proxy(
+  { razorpay: "Prepaid" },
+  { get: (t, k) => t[k] ?? (typeof k === "string" ? k.replace(/_/g, " ").toUpperCase() : "—") }
+);
 
 const mapsUrl = (a) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([a.line1, a.line2, a.landmark, a.city, a.state, a.pincode].filter(Boolean).join(", "))}`;
 
@@ -88,6 +92,75 @@ function InstantBadge({ order }) {
     <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", late ? "bg-danger-50 text-danger-600" : "bg-gold-50 text-gold-700")}>
       Instant{open && order.delivery.promisedBy ? ` · by ${timeOf(order.delivery.promisedBy)}` : ""}
     </span>
+  );
+}
+
+// OTP-gated hard delete. The backend only allows it for a cancelled order that never took money,
+// never got a GST invoice and never reached a courier (Order.deleteBlocker); the server rechecks.
+function DeleteOrderForm({ order, onDone, onCancel }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [challenge, setChallenge] = useState(null);
+  const [code, setCode] = useState("");
+
+  async function requestCode(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      setChallenge(await api(`/api/admin/orders/${order.id}/delete/challenge`, { method: "POST" }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmDelete(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/admin/orders/${order.id}`, { method: "DELETE", body: { challengeId: challenge.challengeId, code } });
+      onDone(`Order ${order.orderNumber} deleted.`);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+
+  if (challenge) {
+    return (
+      <form onSubmit={confirmDelete} className="flex flex-col gap-3 rounded-md border border-danger-600/30 bg-danger-50/40 p-3" aria-label="Confirm delete">
+        <p className="text-sm text-cocoa-900">
+          A 6-digit code was emailed to <span className="font-mono font-semibold">{challenge.email}</span>. Enter it below to permanently delete order{" "}
+          <span className="font-mono">{order.orderNumber}</span>.
+        </p>
+        <Field label="Code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="\d{6}" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} autoFocus />
+        {error && <p role="alert" className="text-sm text-danger-600">{error}</p>}
+        <div className="flex gap-2">
+          <Button type="submit" size="sm" variant="danger" disabled={busy || code.length !== 6}>
+            Confirm & delete
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => { setChallenge(null); setCode(""); setError(""); }}>Back</Button>
+        </div>
+      </form>
+    );
+  }
+
+  return (
+    <form onSubmit={requestCode} className="flex flex-col gap-3 rounded-md border border-sand-400 bg-cream-50 p-3" aria-label="Delete order">
+      <p className="text-sm text-cocoa-900">
+        Permanently delete <span className="font-mono">{order.orderNumber}</span>? The audit log is kept, everything else about the order is removed. For your protection, we’ll email you a 6-digit code to confirm.
+      </p>
+      {error && <p role="alert" className="text-sm text-danger-600">{error}</p>}
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" variant="danger" disabled={busy}>
+          Email a code to continue
+        </Button>
+        <Button type="button" size="sm" variant="outline" onClick={onCancel}>Back</Button>
+      </div>
+    </form>
   );
 }
 
@@ -411,7 +484,7 @@ function CopyChip({ icon, label, href, copy }) {
   );
 }
 
-function OrderPanel({ orderId, onChanged }) {
+function OrderPanel({ orderId, onChanged, onClose }) {
   const { user } = useAuth();
   const { toast } = useToast();
   const isAdmin = user.role === "admin";
@@ -580,7 +653,15 @@ function OrderPanel({ orderId, onChanged }) {
               Refund
             </Button>
           )}
+          {isAdmin && order.canDelete && (
+            <Button size="sm" variant="danger" onClick={() => setMode(mode === "delete" ? null : "delete")}>
+              Delete order
+            </Button>
+          )}
         </div>
+        {isAdmin && order.deleteBlocker && order.status === "cancelled" && (
+          <p className="text-xs text-ink-500">Delete is not allowed: {order.deleteBlocker}</p>
+        )}
         {choosePartner && (
           <label className="flex max-w-md flex-col gap-1.5 text-xs font-medium text-ink-700">
             Ship with
@@ -609,6 +690,7 @@ function OrderPanel({ orderId, onChanged }) {
           </form>
         )}
         {mode === "refund" && <RefundForm order={order} onDone={applied} />}
+        {mode === "delete" && <DeleteOrderForm order={order} onCancel={() => setMode(null)} onDone={(msg) => { onChanged(); onClose?.(); toast({ message: msg }); }} />}
       </section>
 
       <div className="px-5">
@@ -938,7 +1020,7 @@ export default function Orders() {
       {data && <Pager page={data.page} pages={data.pages} onPage={(p) => setParam("page", String(p))} />}
 
       <Dialog open={Boolean(openId)} onClose={() => setOpenId(null)} title={opened ? `Order ${opened.orderNumber}` : "Order"} side="right" className="admin-scope w-full max-w-[880px] overflow-y-auto">
-        {openId && <OrderPanel key={openId} orderId={openId} onChanged={() => setReloadKey((k) => k + 1)} />}
+        {openId && <OrderPanel key={openId} orderId={openId} onChanged={() => setReloadKey((k) => k + 1)} onClose={() => setOpenId(null)} />}
       </Dialog>
     </AdminPage>
   );

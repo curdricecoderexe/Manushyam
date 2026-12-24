@@ -1,29 +1,37 @@
 // Customer-facing wording for order states (BE/Models/Order.js) and the progress line they map to.
-export const STATUS_LABELS = {
-  payment_pending: "Awaiting payment",
-  paid: "Confirmed",
-  processing: "Processing",
-  packed: "Packed",
-  shipped: "Shipped",
-  out_for_delivery: "Out for delivery",
-  delivered: "Delivered",
-  cancelled: "Cancelled",
-  rto: "Returned to us",
-  refunded: "Refunded",
-};
+export const STATUS_LABELS = new Proxy(
+  {
+    payment_pending: "Awaiting payment",
+    paid: "Confirmed",
+    processing: "Processing",
+    packed: "Packed",
+    shipped: "Shipped",
+    out_for_delivery: "Out for delivery",
+    delivered: "Delivered",
+    cancelled: "Cancelled",
+    rto: "Returned to us",
+    refunded: "Refunded",
+  },
+  // Snake_case keys from older or retired states (e.g. cod_pending_confirmation) still render
+  // as a readable title, so the row aligns like every other one.
+  { get: (t, k) => t[k] ?? (typeof k === "string" ? k.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : k) }
+);
 
-export const STATUS_TONES = {
-  payment_pending: "amber",
-  paid: "blue",
-  processing: "blue",
-  packed: "purple",
-  shipped: "purple",
-  out_for_delivery: "purple",
-  delivered: "green",
-  cancelled: "red",
-  rto: "red",
-  refunded: "grey",
-};
+export const STATUS_TONES = new Proxy(
+  {
+    payment_pending: "amber",
+    paid: "blue",
+    processing: "blue",
+    packed: "purple",
+    shipped: "purple",
+    out_for_delivery: "purple",
+    delivered: "green",
+    cancelled: "red",
+    rto: "red",
+    refunded: "grey",
+  },
+  { get: (t, k) => t[k] ?? "grey" }
+);
 
 // The happy path shown as a timeline.
 export const TIMELINE = [

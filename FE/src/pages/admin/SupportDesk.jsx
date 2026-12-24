@@ -444,7 +444,7 @@ export default function SupportDesk() {
   const waiting = lists.queue.length;
 
   return (
-    <div className="mx-auto flex h-[calc(100dvh-var(--admin-topbar))] w-full max-w-[1600px] flex-col p-0 sm:p-4 lg:p-5">
+    <div className="mx-auto flex h-[calc(100dvh-var(--admin-topbar))] w-full max-w-[1440px] flex-col px-0 py-0 sm:px-6 sm:py-4 lg:px-10 lg:py-6">
       <Seo title="Support desk" noindex />
       {error && (
         <p role="alert" className="mb-3 rounded-md bg-danger-50 px-3.5 py-2.5 text-sm text-danger-600">
